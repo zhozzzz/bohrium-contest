@@ -1,0 +1,27 @@
+{
+  "case_id": "<来自 /input/case.json>",
+  "status": "success | partial | blocked | stuck",
+  "output": {
+    "source": "main.tex",
+    "build_report": "build.json",
+    "static_audit": "audit.json",
+    "repro_notes": "repro_notes.md",
+    "fix_log": "fix_log.md",
+    "engine": "xelatex",
+    "rounds": 0,
+    "final_errors": 0,
+    "undefined_warnings": 0,
+    "overfull_gt20pt": 0
+  },
+  "sources": [
+    {"error": "Undefined control sequence", "line": 42, "file": "main.tex", "fix": "加载 xcolor 宏包"}
+  ],
+  "uncertainty": [
+    {"kind": "no_engine", "detail": "环境无 TeX，未实际编译，静态审校已交付"}
+  ],
+  "change_records": [
+    {"round": 0, "action": "static_audit_fix", "detail": "修复环境配对 2 处"},
+    {"round": 1, "action": "compile", "detail": "Undefined control sequence ×1 → 加载宏包"},
+    {"round": 2, "action": "compile", "detail": "success"}
+  ]
+}

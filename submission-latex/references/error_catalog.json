@@ -1,0 +1,55 @@
+{
+  "Undefined control sequence": {
+    "category": "undefined_control_sequence",
+    "fix": "拼写错误则改正；缺宏包则在导言区 \\usepackage 对应宏包（对照项目已加载列表，注意加载顺序）；自定义命令未定义则补 \\newcommand",
+    "common_packages": {"\\bm": "bm", "\\toprule": "booktabs", "\\includegraphics": "graphicx", "\\textcolor": "xcolor", "\\citep": "natbib", "\\text": "amsmath"}
+  },
+  "Missing \\$ inserted|Extra \\$, or forgotten \\$": {
+    "category": "math_mode",
+    "fix": "数学模式边界错误：检查 $...$ / \\(...\\) 配对，公式中的 _ ^ 需处于数学模式，正文下划线写作 \\_"
+  },
+  "Runaway argument|File ended while scanning use of": {
+    "category": "brace_mismatch",
+    "fix": "花括号不配对：从报错行向上找最近未闭合的 {，常见于 \\frac{..}{..} 缺一半、\\begin 参数跨行"
+  },
+  "Missing number, treated as zero": {
+    "category": "bad_dimension",
+    "fix": "长度/数值参数错误：检查 \\hspace{} \\vspace{} \\resizebox 等参数是否为合法尺寸（如 0.8\\linewidth）"
+  },
+  "Undefined references|There were undefined references": {
+    "category": "rerun_needed_or_missing_label",
+    "fix": "先多跑一遍编译；仍在则检查 \\label 是否存在、是否拼写一致（大小写敏感）"
+  },
+  "Citation .* undefined": {
+    "category": "bib_missing",
+    "fix": "确认 bibtex/biber 已跑、.bib 文件路径正确、键名拼写与 .bib 一致；biblatex 用 biber，natbib 用 bibtex"
+  },
+  "Environment .* undefined": {
+    "category": "env_missing_package",
+    "fix": "环境对应宏包未加载：algorithm→algorithmic/algpseudocode、subfigure→subcaption、minted→minted(-shell-escape)"
+  },
+  "Missing \\begin\\{document\\}": {
+    "category": "no_document_env",
+    "fix": "主文件缺 \\begin{document}；若是被 \\input 的子文件，删除其中的 \\documentclass 与 document 环境"
+  },
+  "Can be used only in preamble": {
+    "category": "preamble_only_command",
+    "fix": "\\usepackage/\\documentclass 只能出现在导言区；正文中使用则上移到 \\begin{document} 之前"
+  },
+  "Option clash for package": {
+    "category": "package_option_clash",
+    "fix": "同一宏包以不同选项加载两次：合并选项只加载一次，或先加载带选项版本"
+  },
+  "Command \\.+ already defined": {
+    "category": "command_redefine",
+    "fix": "\\newcommand 重名：改用 \\renewcommand 或换名；检查是否重复 \\input 同一文件"
+  },
+  "LaTeX Error: \\bibitem": {
+    "category": "thebibliography_misuse",
+    "fix": "手工 thebibliography 与 \\bibliography 混用；二选一，键名保持一致"
+  },
+  "Emergency stop": {
+    "category": "fatal",
+    "fix": "上游错误已终止编译：从 .log 中第一个 ! 开始逐条修复，不要只看最后一行"
+  }
+}

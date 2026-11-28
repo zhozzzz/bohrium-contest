@@ -1,0 +1,25 @@
+{
+  "case_id": "<从 /input/case.json 原样复制>",
+  "status": "completed | partial | blocked",
+  "output_contract": "<若 case.json 提供 output_contract，逐字展开为顶层字段>",
+  "citation_style": "cite_key | numeric | authoryear | none",
+  "manuscript_synced": "<编号已更新的正文（数字模式）或原说明>",
+  "references_formatted": "<目标格式文献表全文>",
+  "citation_report": {
+    "merged": [{"kept": "key", "aliases": ["key2"], "reasons": ["key2: doi_equal"]}],
+    "consistency": {
+      "unresolved_markers": [],
+      "uncited_entries": [],
+      "numbering_gaps": [],
+      "doi_invalid": [],
+      "key_conflicts": []
+    },
+    "match_report": [
+      {"marker": "[1]", "context": "引用句原文", "entry_key": "ref1",
+       "verdict": "supported | partial | insufficient | mismatch | not_run",
+       "evidence": "判定依据（来自条目哪个字段）；insufficient 时说明缺什么"}
+    ]
+  },
+  "uncertainty": ["possible_duplicate 未自动合并的条目；DOI 离线无法解析的说明；match_report=not_run 的原因"],
+  "change_records": ["合并条数、重排映射（旧号→新号）、渲染格式与版本"]
+}

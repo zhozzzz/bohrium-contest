@@ -1,0 +1,23 @@
+{
+  "case_id": "<来自 /input/case.json>",
+  "status": "success | partial | blocked",
+  "output": {
+    "fulltext": "fulltext_ordered.md",
+    "structure": "structure.json",
+    "tables": "tables.json",
+    "formulas": "formulas.json",
+    "quality_report": "quality.json",
+    "pages": 0, "blocks": 0, "sections": 0, "refs": 0, "tables_found": 0, "formulas_found": 0,
+    "coverage": 0.0
+  },
+  "sources": [
+    {"block": "B0001", "page": 1, "bbox": [72.0, 80.0, 540.0, 120.0]}
+  ],
+  "uncertainty": [
+    {"kind": "image_only_page", "pages": [12], "action": "需外部 OCR"}
+  ],
+  "change_records": [
+    {"action": "extract", "detail": "版面块抽取 N 块"},
+    {"action": "order", "detail": "多栏顺序还原，剔除页眉页脚 M 行"}
+  ]
+}

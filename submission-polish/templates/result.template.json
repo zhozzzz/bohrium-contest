@@ -1,0 +1,20 @@
+{
+  "case_id": "<从 /input/case.json 原样复制>",
+  "status": "completed | partial | blocked",
+  "output_contract": "<若 case.json 提供 output_contract，将其要求的字段逐字展开为顶层字段并填值>",
+  "polished_text": "<润色后完整文本>",
+  "change_log": [
+    {"unit_id": "p1u1", "paragraph": "p1",
+     "original": "...", "revised": "...",
+     "type": "grammar | collocation | punctuation | sentence_split | register | chinglish | terminology | kept | kept_uncertain | auto_reverted",
+     "reason": "..."}
+  ],
+  "term_table": [{"term": "...", "canonical": "...", "aliases": ["..."], "abbr": null, "definition_zh": "..."}],
+  "conservation_report": {
+    "passed": true,
+    "reverted_count": 0,
+    "checks_summary": "placeholders/numbers/hedges/terms all conserved"
+  },
+  "uncertainty": ["拿不准而保留原样的条目及原因；未做二审的声明"],
+  "change_records": ["预处理占位符数量、模型请求次数、守恒校验结论、回退条目数"]
+}

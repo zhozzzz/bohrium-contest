@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Nanopublication claim",
+  "type": "object",
+  "required": ["id", "subject", "predicate", "object", "assertion", "evidence_quote", "evidence_loc", "evidence_type", "confidence", "confidence_basis"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^C[0-9]{3}$"},
+    "subject": {"type": "string", "description": "论断主体（实体/方法/现象），须在证据片段中出现"},
+    "predicate": {"type": "string", "description": "受控词表项，见 references/relations.csv 第一列"},
+    "object": {"type": "string", "description": "论断对象/取值/比较目标"},
+    "qualifier": {"type": ["string", "null"], "description": "条件/范围/数据集/基线，全称表述必填"},
+    "assertion": {"type": "string", "description": "自然语言完整断言句，一条一事实"},
+    "evidence_quote": {"type": "string", "description": "原文逐字最短充分片段，禁止改写/翻译"},
+    "evidence_loc": {"type": "object", "required": ["page"],
+                     "properties": {"page": {"type": "integer"}, "block": {"type": "string"}, "section": {"type": "string"}}},
+    "evidence_type": {"enum": ["direct", "indirect"]},
+    "confidence": {"enum": ["high", "medium", "low"]},
+    "confidence_basis": {"type": "string", "description": "置信度依据（如：原文直述+来源链齐）"}
+  }
+}

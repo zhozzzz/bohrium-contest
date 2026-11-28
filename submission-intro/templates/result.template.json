@@ -1,0 +1,25 @@
+{
+  "case_id": "<来自 /input/case.json>",
+  "status": "success | partial | blocked",
+  "output": {
+    "manuscript": "intro_related_work.md",
+    "related_groups": "related_groups.md",
+    "gap_derivation": "gap_derivation.md",
+    "claims_total": 0,
+    "unbound_claims": 0,
+    "cited_ratio": 0.0,
+    "audit_issue_kinds": {},
+    "contributions_total": 0,
+    "contributions_without_pointer": 0
+  },
+  "sources": [
+    {"claim_id": "K001", "anchors": ["C:he2016"], "bib_entry": "he2016"}
+  ],
+  "uncertainty": [
+    {"kind": "metadata_incomplete", "keys": ["xxx"], "action": "需人工补全 venue"}
+  ],
+  "change_records": [
+    {"round": 1, "action": "draft", "detail": "四段初稿"},
+    {"round": 2, "action": "revise", "detail": "按 audit 修复 N 项"}
+  ]
+}

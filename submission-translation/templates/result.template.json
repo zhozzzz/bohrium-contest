@@ -1,0 +1,25 @@
+{
+  "case_id": "<来自 /input/case.json 的 case_id>",
+  "status": "success | partial | blocked",
+  "output": {
+    "bilingual_file": "bilingual.md",
+    "segments_total": 0,
+    "segments_translated": 0,
+    "coverage": 0.0,
+    "term_consistency_rate": 0.0,
+    "placeholder_integrity": true
+  },
+  "sources": [
+    {"segment_id": "P001", "page": 1, "type": "heading"}
+  ],
+  "uncertainty": [
+    {"segment_id": "P0xx", "reason": "negation_check", "detail": "需人工确认"}
+  ],
+  "issues_summary": {"total": 0, "by_kind": {}, "needs_human_count": 0},
+  "change_records": [
+    {"action": "segment", "detail": "语义边界切段 N 段，段号 P001…"},
+    {"action": "lock", "detail": "公式/引用/图表编号锁定为占位符"},
+    {"action": "translate", "detail": "逐段翻译，术语表 N 条锁定"},
+    {"action": "verify", "detail": "六维机器核验，issue N 条"}
+  ]
+}

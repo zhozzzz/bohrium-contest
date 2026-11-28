@@ -1,0 +1,23 @@
+{
+  "case_id": "<来自 /input/case.json>",
+  "status": "success | partial | blocked",
+  "output": {
+    "manuscript": "method_experiment.md",
+    "parameter_table": "parameter_table.md",
+    "repro_checklist": "repro_checklist.md",
+    "questions_for_author": "questions_for_author.md",
+    "facts_counts": {"params": 0, "env": 0, "seeds": 0, "datasets": 0, "metrics": 0, "runs": 0},
+    "claims": 0, "aligned": 0, "unsupported": 0, "missing": 0,
+    "checklist_missing": 0
+  },
+  "sources": [
+    {"line": 12, "value": "1e-4", "source": "config/train.yaml:12"}
+  ],
+  "uncertainty": [
+    {"reason": "unsupported_number_or_name", "line": 30, "context": "…"}
+  ],
+  "change_records": [
+    {"round": 1, "action": "draft"},
+    {"round": 2, "action": "revise", "detail": "修复 unsupported N 项"}
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "case_id": "<从 /input/case.json 原样复制>",
+  "status": "completed | partial | blocked",
+  "output_contract": "<若 case.json 提供 output_contract，将其要求的字段逐字展开为顶层字段并填值>",
+  "paper_card": {
+    "research_question": {"text": "...", "page": 0, "section": "...", "paragraph": 0, "quote": "..."},
+    "data": {"text": "...", "page": 0, "section": "...", "paragraph": 0, "quote": "..."},
+    "method": {"text": "...", "page": 0, "section": "...", "paragraph": 0, "quote": "..."},
+    "key_findings": [{"text": "...", "page": 0, "section": "...", "paragraph": 0, "quote": "..."}],
+    "limitations": {"text": "... 或 not_reported", "page": 0, "section": "...", "paragraph": 0, "quote": "..."}
+  },
+  "section_summaries": [
+    {"section_id": "s1", "section_title": "...", "summary": "...", "page": 0, "paragraph": 0, "quote": "..."}
+  ],
+  "knowledge_points": [
+    {"term": "...", "aliases": ["..."], "definition_or_fact": "...", "page": 0, "section": "...", "paragraph": 0, "quote": "..."}
+  ],
+  "sources": [
+    {"page": 0, "section": "...", "paragraph": 0, "quote": "..."}
+  ],
+  "uncertainty": ["未报告 / 无法判断 / 材料冲突的逐项说明"],
+  "change_records": ["运行时间、提取器、章节切分方式、复核结论等"],
+  "review": {"anchor_check": {"verified": 0, "anchor_page_mismatch": 0, "anchor_unverified": 0, "missing_quote": 0}}
+}
