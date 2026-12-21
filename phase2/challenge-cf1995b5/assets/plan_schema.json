@@ -1,0 +1,34 @@
+{
+  "case_id": "案例 id（可直接用 case.json 的 case_id）",
+  "title": "方案标题",
+  "objective": "研究目标（一句话）",
+  "hypotheses": [
+    {"id": "H1", "statement": "可检验的陈述（含条件与方向）", "test": "怎么检验（组别/统计）",
+     "falsified_if": "什么结果算否定", "variables": ["自变量名", "因变量名"]}
+  ],
+  "variables": [
+    {"name": "浓度", "role": "independent|dependent|controlled|confounder",
+     "op_def": "操作定义（怎么形成/怎么算）", "measure": "测量方式（仪器/方法）", "unit": "单位",
+     "levels": [0, 1, 10, 100]},
+    {"name": "响应值", "role": "dependent", "op_def": "…", "measure": "…", "unit": "…"}
+  ],
+  "controls": [
+    {"name": "空白对照", "type": "blank|positive|negative|vehicle|dose", "excludes": "排除哪类混杂", "n": 3}
+  ],
+  "groups": [{"name": "G1", "condition": "处理条件", "n": 3}],
+  "steps": [
+    {"id": "S1", "name": "步骤名", "duration_min": 30, "depends_on": [], "equipment": ["E1"],
+     "materials": ["M1"], "params": {"温度": 25}}
+  ],
+  "equipment": [{"id": "E1", "name": "酶标仪", "model": "型号", "range": "量程", "alternatives": "可替代项/不可替代"}],
+  "materials": [{"id": "M1", "name": "试剂", "spec": "规格", "qty": 1, "unit": "盒", "unit_price": 0}],
+  "parameters": [{"name": "温度", "unit": "°C", "range": [20, 37], "setpoint": 25, "basis": "设备手册/预实验/文献 + 定位"}],
+  "readouts": [{"variable": "因变量名", "method": "…", "timepoint": "…", "criterion": "判据（数值）", "decision_rule": "判定规则"}],
+  "risks": [{"id": "R1", "mode": "失败模式", "signal": "观察信号", "threshold": "阈值",
+             "mitigation": "处置", "fallback": "替代路径", "stop_loss": "止损点"}],
+  "budget": {"currency": "CNY", "cap": 0},
+  "sources": [{"ref": "文件名/设备手册/文献", "locator": "页/段/行", "supports": "支持哪一条"}],
+  "confirmations": [{"item": "待确认事项", "type": "safety|ethics|device|expert", "why": "为什么需要确认"}],
+  "assumptions": ["假设前提（未确认的条件）"],
+  "constraints": ["已知约束（时间/预算/排期/安全）"]
+}

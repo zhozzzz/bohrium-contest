@@ -1,0 +1,15 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [],
+ "stats": {
+  "schedule_total_min": 460.0,
+  "budget_total": 3870.0,
+  "budget_cap": 5000.0,
+  "steps": 6,
+  "hypotheses": 1,
+  "controls": 4,
+  "risks": 3,
+  "parameters": 3
+ }
+}

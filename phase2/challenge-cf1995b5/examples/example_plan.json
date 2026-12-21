@@ -1,0 +1,427 @@
+{
+ "case_id": "synth-exp-001",
+ "title": "方案A：浓度梯度 + 阳性/溶剂对照",
+ "objective": "评估候选化合物 X 对 LPS 刺激的 THP-1 细胞 IL-6 分泌的抑制（剂量-效应）",
+ "hypotheses": [
+  {
+   "id": "H1",
+   "statement": "在 0.1% DMSO 溶剂条件下，化合物 X 以浓度依赖方式降低 LPS 诱导的 IL-6 分泌",
+   "test": "4 个浓度（0/1/10/100 μM）+ 溶剂对照，测上清 IL-6（ELISA），单因素方差分析 + Dunnett",
+   "falsified_if": "所有浓度组与溶剂对照的 IL-6 差异无统计学意义（p≥0.05）或未见单调趋势",
+   "variables": [
+    "化合物X浓度",
+    "IL-6浓度"
+   ]
+  }
+ ],
+ "variables": [
+  {
+   "name": "化合物X浓度",
+   "role": "independent",
+   "op_def": "化合物 X 在含 0.1% DMSO 的完全培养基中的终浓度",
+   "measure": "移液配制，HPLC 标定储备液",
+   "unit": "μM",
+   "levels": [
+    0,
+    1,
+    10,
+    100
+   ],
+   "range": null
+  },
+  {
+   "name": "IL-6浓度",
+   "role": "dependent",
+   "op_def": "LPS 刺激 24 h 后细胞培养上清中 IL-6 的绝对浓度",
+   "measure": "ELISA（双抗体夹心）",
+   "unit": "pg/mL",
+   "levels": null,
+   "range": null
+  },
+  {
+   "name": "细胞密度",
+   "role": "controlled",
+   "op_def": "接种到 96 孔板的 THP-1 细胞终密度",
+   "measure": "台盼蓝计数后稀释",
+   "unit": "cells/well",
+   "levels": null,
+   "range": [
+    10000,
+    10000
+   ]
+  },
+  {
+   "name": "LPS 刺激强度",
+   "role": "controlled",
+   "op_def": "LPS 终浓度",
+   "measure": "重量稀释配制",
+   "unit": "ng/mL",
+   "levels": null,
+   "range": [
+    100,
+    100
+   ]
+  },
+  {
+   "name": "DMSO 体积分数",
+   "role": "controlled",
+   "op_def": "各组溶剂终体积分数",
+   "measure": "移液混匀",
+   "unit": "%",
+   "levels": null,
+   "range": [
+    0.1,
+    0.1
+   ]
+  },
+  {
+   "name": "板间位置",
+   "role": "confounder",
+   "op_def": "孔在 96 孔板上的行列位置",
+   "measure": "随机化布板并记录",
+   "unit": "row-col",
+   "levels": null,
+   "range": null
+  }
+ ],
+ "controls": [
+  {
+   "name": "空白对照",
+   "type": "blank",
+   "excludes": "培养基与板底背景信号",
+   "n": 3.0
+  },
+  {
+   "name": "阳性对照",
+   "type": "positive",
+   "excludes": "检测体系失效（试剂失活/加样漏加）",
+   "n": 3.0
+  },
+  {
+   "name": "溶剂对照（0.1% DMSO）",
+   "type": "vehicle",
+   "excludes": "DMSO 自身的细胞毒性与 IL-6 干扰",
+   "n": 3.0
+  },
+  {
+   "name": "未刺激对照（不加 LPS）",
+   "type": "negative",
+   "excludes": "基础分泌与 LPS 诱导不成立",
+   "n": 3.0
+  }
+ ],
+ "groups": [
+  {
+   "name": "G0 未刺激",
+   "n": 3.0,
+   "condition": "LPS-，DMSO 0.1%"
+  },
+  {
+   "name": "G1 溶剂对照",
+   "n": 3.0,
+   "condition": "LPS+，DMSO 0.1%"
+  },
+  {
+   "name": "G2 X 1 μM",
+   "n": 3.0,
+   "condition": "LPS+，X 1 μM"
+  },
+  {
+   "name": "G3 X 10 μM",
+   "n": 3.0,
+   "condition": "LPS+，X 10 μM"
+  },
+  {
+   "name": "G4 X 100 μM",
+   "n": 3.0,
+   "condition": "LPS+，X 100 μM"
+  }
+ ],
+ "steps": [
+  {
+   "id": "S1",
+   "name": "配制试剂与储备液（X 梯度、LPS、ELISA 标准品）",
+   "duration_min": 30.0,
+   "depends_on": [],
+   "equipment": [
+    "E2"
+   ],
+   "materials": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "params": {},
+   "parallel_group": ""
+  },
+  {
+   "id": "S2",
+   "name": "THP-1 细胞接种 96 孔板（10000 cells/well）",
+   "duration_min": 40.0,
+   "depends_on": [
+    "S1"
+   ],
+   "equipment": [
+    "E2"
+   ],
+   "materials": [
+    "M4"
+   ],
+   "params": {
+    "细胞密度": 10000
+   },
+   "parallel_group": ""
+  },
+  {
+   "id": "S3",
+   "name": "加 LPS（100 ng/mL）+ 加药（X 梯度）",
+   "duration_min": 30.0,
+   "depends_on": [
+    "S2"
+   ],
+   "equipment": [
+    "E2"
+   ],
+   "materials": [
+    "M1",
+    "M2"
+   ],
+   "params": {
+    "LPS": 100
+   },
+   "parallel_group": ""
+  },
+  {
+   "id": "S4",
+   "name": "37 °C 5% CO2 孵育 24 h",
+   "duration_min": 240.0,
+   "depends_on": [
+    "S3"
+   ],
+   "equipment": [
+    "E3"
+   ],
+   "materials": [],
+   "params": {
+    "孵育温度": 37,
+    "CO2": 5
+   },
+   "parallel_group": ""
+  },
+  {
+   "id": "S5",
+   "name": "收上清并做 IL-6 ELISA",
+   "duration_min": 90.0,
+   "depends_on": [
+    "S4"
+   ],
+   "equipment": [
+    "E2"
+   ],
+   "materials": [
+    "M5"
+   ],
+   "params": {
+    "孵育温度": 25
+   },
+   "parallel_group": ""
+  },
+  {
+   "id": "S6",
+   "name": "酶标仪读 OD450 并拟合标准曲线",
+   "duration_min": 30.0,
+   "depends_on": [
+    "S5"
+   ],
+   "equipment": [
+    "E1"
+   ],
+   "materials": [],
+   "params": {},
+   "parallel_group": ""
+  }
+ ],
+ "equipment": [
+  {
+   "id": "E1",
+   "name": "酶标仪",
+   "model": "BioTek Synergy H1",
+   "range": "OD 0–4.0，450 nm 滤光片",
+   "alternatives": "Tecan Spark（需 450 nm 滤光片）",
+   "booked_min": null
+  },
+  {
+   "id": "E2",
+   "name": "单道移液器",
+   "model": "Eppendorf Research plus",
+   "range": "0.5–10 / 10–100 / 100–1000 μL",
+   "alternatives": "任意校准合格的同类移液器",
+   "booked_min": null
+  },
+  {
+   "id": "E3",
+   "name": "CO2 培养箱",
+   "model": "Thermo 3111",
+   "range": "37 °C，5% CO2",
+   "alternatives": "同规格培养箱",
+   "booked_min": null
+  }
+ ],
+ "materials": [
+  {
+   "id": "M1",
+   "name": "化合物X储备液",
+   "spec": "10 mM in DMSO",
+   "qty": 1.0,
+   "unit": "支",
+   "unit_price": 600.0
+  },
+  {
+   "id": "M2",
+   "name": "LPS",
+   "spec": "1 mg，大肠杆菌 O111:B4",
+   "qty": 1.0,
+   "unit": "支",
+   "unit_price": 450.0
+  },
+  {
+   "id": "M3",
+   "name": "DMSO",
+   "spec": "细胞培养级 100 mL",
+   "qty": 1.0,
+   "unit": "瓶",
+   "unit_price": 120.0
+  },
+  {
+   "id": "M4",
+   "name": "THP-1 细胞与培养基",
+   "spec": "RPMI-1640 + 10% FBS，T25",
+   "qty": 1.0,
+   "unit": "套",
+   "unit_price": 900.0
+  },
+  {
+   "id": "M5",
+   "name": "IL-6 ELISA 试剂盒",
+   "spec": "96 孔，每人份标准曲线",
+   "qty": 1.0,
+   "unit": "盒",
+   "unit_price": 1800.0
+  }
+ ],
+ "parameters": [
+  {
+   "name": "孵育温度",
+   "unit": "°C",
+   "range": [
+    20,
+    37
+   ],
+   "setpoint": 37.0,
+   "basis": "设备手册 E3；ELISA 步骤按试剂盒说明书 25 °C"
+  },
+  {
+   "name": "LPS 刺激浓度",
+   "unit": "ng/mL",
+   "range": [
+    10,
+    500
+   ],
+   "setpoint": 100.0,
+   "basis": "预实验：100 ng/mL 时 IL-6 约为空白 10 倍"
+  },
+  {
+   "name": "细胞密度",
+   "unit": "cells/well",
+   "range": [
+    5000,
+    20000
+   ],
+   "setpoint": 10000.0,
+   "basis": "预实验：10000 时 24 h 汇合度 <80%"
+  }
+ ],
+ "readouts": [
+  {
+   "variable": "IL-6浓度",
+   "method": "ELISA 450 nm，四参数/线性标准曲线",
+   "timepoint": "LPS 刺激 24 h",
+   "criterion": "标准曲线 R² ≥ 0.98 且空白 OD < 0.15；样品 OD 落在标准曲线范围内",
+   "decision_rule": "组间 p<0.05 且呈单调下降视为有剂量依赖抑制；否则报告未检出"
+  }
+ ],
+ "risks": [
+  {
+   "id": "R1",
+   "mode": "污染",
+   "signal": "培养基浑浊/颜色变黄",
+   "threshold": "任一孔浑浊",
+   "mitigation": "弃用该孔并记录；加双抗",
+   "fallback": "重做该组，取备用孔",
+   "stop_loss": "3 孔以上污染则整板重做"
+  },
+  {
+   "id": "R2",
+   "mode": "无信号（OD450 低）",
+   "signal": "标准品最高点 OD < 0.5",
+   "threshold": "OD < 0.5",
+   "mitigation": "检查显色液/洗涤/孵育时间",
+   "fallback": "换新试剂盒重测上清",
+   "stop_loss": "第二次仍低则改用流式/Luminex"
+  },
+  {
+   "id": "R3",
+   "mode": "重复性差",
+   "signal": "同组复孔 CV > 15%",
+   "threshold": "CV > 15%",
+   "mitigation": "复测该组；检查加样与混匀",
+   "fallback": "用中位数报告并注明",
+   "stop_loss": "3 次 CV 仍 > 15% 则重新设计复制数"
+  }
+ ],
+ "sources": [
+  {
+   "ref": "IL-6 ELISA 试剂盒说明书",
+   "locator": "kit insert §6 操作步骤",
+   "supports": "ELISA 步骤时长与判读"
+  },
+  {
+   "ref": "设备手册 BioTek Synergy H1",
+   "locator": "p.32 量程与温度",
+   "supports": "酶标仪量程与参数"
+  },
+  {
+   "ref": "预实验记录 EXP-2026-11-03",
+   "locator": "work/exp_note.md#LPS",
+   "supports": "LPS 100 ng/mL 与细胞密度"
+  }
+ ],
+ "confirmations": [
+  {
+   "item": "细胞株来源与支原体检测",
+   "type": "safety",
+   "why": "需确认无污染与合规来源"
+  },
+  {
+   "item": "酶标仪 24 h 时段排期",
+   "type": "device",
+   "why": "读板与 ELISA 时点需与设备预约对齐"
+  },
+  {
+   "item": "化合物 X 的 DMSO 最大耐受浓度",
+   "type": "expert",
+   "why": "0.1% 是否安全需 PI 确认"
+  }
+ ],
+ "assumptions": [
+  "THP-1 细胞保持对数生长",
+  "试剂盒批内变异 < 10%",
+  "LPS 诱导 IL-6 在 24 h 达峰"
+ ],
+ "constraints": [],
+ "budget": {
+  "currency": "CNY",
+  "cap": null
+ },
+ "notes": ""
+}

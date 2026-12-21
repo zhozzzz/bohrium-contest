@@ -1,0 +1,40 @@
+{
+ "case_id": "synth-exp-001",
+ "status": "success",
+ "artifacts": {
+  "plan_json": "/app/output/plan.json",
+  "plan_md": "/app/output/plan.md",
+  "plan_check": "/app/output/plan_check.json",
+  "case_scan": "/app/output/case_scan.json",
+  "plan_compare": "/app/output/plan_compare.json"
+ },
+ "summary": {
+  "title": "方案A：浓度梯度 + 阳性/溶剂对照",
+  "n_hypotheses": 1,
+  "n_controls": 4,
+  "n_steps": 6,
+  "n_risks": 3,
+  "critical_path_min": 460.0,
+  "budget_total": 3870.0,
+  "budget_cap": 5000.0,
+  "time_limit_min": 480.0,
+  "n_candidates": 3,
+  "best_candidate": "方案A：浓度梯度 + 阳性/溶剂对照"
+ },
+ "conflicts": [],
+ "selfcheck": {
+  "plan_check": "PASS",
+  "errors": [],
+  "warnings": []
+ },
+ "uncertainty": [],
+ "change_log": [
+  "case: case.json",
+  "candidates: 3, best=方案A：浓度梯度 + 阳性/溶剂对照"
+ ],
+ "must_include": [
+  "experimental_plan",
+  "evidence_and_risks",
+  "confirmations"
+ ]
+}
