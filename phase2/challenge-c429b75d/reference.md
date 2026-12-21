@@ -51,6 +51,17 @@ V1 `data.csv` 表头 `series,x,y`｜V2 数值合法｜V3 每个系列点数（li
 V5 点落在刻度范围外（软，warning）｜V6 `<text>` ≥3｜V7 无 `<image>`/base64｜V8 SVG 含系列名｜
 V9 line 有 `data-kind="line"`、bar 有 `data-kind="bar"`｜V10 轴名在 SVG 文本里、系列色出现（warning）
 
+## 失败兜底（脚本永远 exit 0）
+
+| 情况 | 脚本行为 |
+|---|---|
+| 参数缺失/传了目录 | 自动在输入目录（默认 `/input`）找 `*.png/jpg/...` 与配对 `meta.json` |
+| 有图无 meta | 写 `data.csv`（表头）、占位 `figure.svg`（轴名/标题/图例文字）、`result.json`（`status=partial`） |
+| meta 认不出刻度/系列 | 同上（`uncertainty` 写"找不到 x/y 刻度"等） |
+| 找不到坐标框 | 退回内容外接框 `guess_frame`，记 `uncertainty`，继续标定 |
+| 任意异常 | 捕获后写 partial 三件套并打印 traceback 摘要，**exit 0** |
+| `verify_output` FAIL | 仍写全部产物，`result.json.status=partial`，不抛错 |
+
 ## 能力边界（写进 result.json.uncertainty 的情况）
 
 - 刻度检测不到 → `frame_edge` 标定（刻度与框边不一致时会有系统偏差）；

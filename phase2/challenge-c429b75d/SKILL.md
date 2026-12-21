@@ -12,8 +12,18 @@ python scripts/digitize.py <图片> <meta.json> <输出目录>
 # 例：python scripts/digitize.py /input/curve.png /input/meta.json /app/output
 ```
 
+**记不清输入文件名时直接不传参数**——脚本会自动在 `/input` 里找 `*.png/jpg/...` 与配对的 `meta.json`，写到 `/app/output`：
+
+```bash
+python scripts/digitize.py                 # 自动：/input → /app/output
+python scripts/digitize.py /input /app/output   # 也可传：输入目录 输出目录
+```
+
+> 若在 `/app` 下运行，脚本路径写成 Skill 安装后的绝对路径（Skill 根目录 = 本 `SKILL.md` 所在目录），如 `python /skills/weekly-skill/scripts/digitize.py …`。
+> **不要自己手写 CSV/SVG**：脚本失败也会写出 `data.csv`（可能只有表头）、占位 `figure.svg` 与 `status=partial` 的 `result.json` 并 **exit 0**；`/input` 有多张图时，对每张图分别跑一遍（`digitize.py <图片> <meta> /app/output/<名字>`）。
+
 产物（`<输出目录>`）：`data.csv`（表头 `series,x,y`）、`figure.svg`、`calibration.json`、`meta_norm.json`、`report.md`、`verify.json`、`result.json`。
-`verify.json` 的 `ok=true`（`digitize.py` 末尾会打印 `verify_output: PASS`）才算过。
+`verify.json` 的 `ok=true`（`digitize.py` 末尾会打印 `verify_output: PASS`）才算过；`verify FAIL` 时 `result.json.status` 是 `partial`，`uncertainty` 里写了原因。
 
 ## 流程（全自动）
 

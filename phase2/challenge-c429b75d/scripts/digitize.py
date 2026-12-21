@@ -15,6 +15,7 @@
 """
 import argparse
 import csv
+import glob
 import json
 import math
 import os
@@ -381,16 +382,7 @@ def resample(pts, k):
 
 
 # ---------------------------------------------------------------- 主流程
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("image")
-    ap.add_argument("meta")
-    ap.add_argument("outdir")
-    ap.add_argument("--tol", type=float, default=75.0, help="颜色距离阈值 (RGB 欧氏)")
-    ap.add_argument("--samples", type=int, default=60, help="每条折线最多输出采样点数")
-    ap.add_argument("--cases", default="", help="额外 JSON（默认：image 同目录 / 输入目录的 case.json）")
-    args = ap.parse_args()
-
+def _run(args):
     outdir = os.path.abspath(args.outdir)
     os.makedirs(outdir, exist_ok=True)
     un = []
@@ -421,11 +413,9 @@ def main():
     json.dump(meta_norm, open(os.path.join(outdir, "meta_norm.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     if len(meta_norm["x"]["ticks"]) < 2 or len(meta_norm["y"]["ticks"]) < 2:
-        print("FATAL: meta 里找不到 x/y 刻度（≥2 个）。把刻度写成 x_ticks/y_ticks 数组，或手动补 meta_norm.json 后再跑。")
-        sys.exit(4)
+        raise RuntimeError("meta 里找不到 x/y 刻度（≥2 个）。把刻度写成 x_ticks/y_ticks 数组，或手动补 meta_norm.json 后再跑。")
     if not meta_norm["series"]:
-        print("FATAL: meta 里找不到 series（名称/颜色/类型）。")
-        sys.exit(4)
+        raise RuntimeError("meta 里找不到 series（名称/颜色/类型）。")
 
     # ---- 2. 图像 → 框
     arr = load_rgb(args.image)
@@ -434,8 +424,9 @@ def main():
     dark = gray < 110
     fr = find_frame(dark)
     if fr is None:
-        print("FATAL: 找不到坐标框（左/右竖线或上/下横线最长暗线 < 45% 图幅）。")
-        sys.exit(5)
+        fr = guess_frame(arr)
+        un.append("找不到明显的坐标框（最长暗线 < 45% 图幅）：用内容外接框 left=%d right=%d top=%d bottom=%d 代替，标定误差可能较大"
+                  % (fr["left"], fr["right"], fr["top"], fr["bottom"]))
     log.append("frame: top=%d bottom=%d left=%d right=%d" % (fr["top"], fr["bottom"], fr["left"], fr["right"]))
 
     # ---- 3. 刻度 → 标定
@@ -511,8 +502,8 @@ def main():
     note = "数据由 digitize.py 从图片估读（非原始测量记录）"
     ok_svg = svg_out.draw(meta_norm, data, svg_path, note=note)
     if not ok_svg:
-        print("FATAL: 无法生成 SVG（meta 刻度不足）")
-        sys.exit(6)
+        ensure_svg(meta_norm, data, svg_path, note)
+        un.append("svg_out 生成失败（meta 刻度不足），已写最小占位 SVG（仅轴名/标题文字）")
 
     # ---- 7. 报告
     lines = ["# 曲线图片数据恢复报告", "",
@@ -557,8 +548,162 @@ def main():
             pass
     json.dump(res, open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("digitize: status=%s rows=%d -> %s" % (res["status"], n_rows, outdir))
-    sys.exit(0 if verify_ok else 6)
+    return res
+
+
+# ---------------------------------------------------------------- 兜底与入口
+def guess_frame(arr):
+    """找不到坐标框时的兜底：内容（非白像素）外接框。"""
+    H, W, _ = arr.shape
+    g = arr @ np.array([0.299, 0.587, 0.114], np.float32)
+    ink = g < 200
+    cc = np.where(ink.sum(0) > 0.01 * H)[0]
+    rr = np.where(ink.sum(1) > 0.01 * W)[0]
+    if len(cc) < 2 or len(rr) < 2:
+        return {"top": int(0.06 * H), "bottom": int(0.90 * H), "left": int(0.08 * W), "right": int(0.96 * W),
+                "n_row_lines": 0, "n_col_lines": 0}
+    return {"top": int(rr[0]), "bottom": int(rr[-1]), "left": int(cc[0]), "right": int(cc[-1]),
+            "n_row_lines": 0, "n_col_lines": 0}
+
+
+def ensure_svg(meta_norm, data, path, note=""):
+    """最小可用 SVG：轴名/标题/图例文字 + 空数据层（保证文字可编辑、无位图）。"""
+    xl = (meta_norm.get("x") or {}).get("label") or "x"
+    yl = (meta_norm.get("y") or {}).get("label") or "y"
+    ti = meta_norm.get("title") or ""
+    names = [s.get("name", "") for s in (meta_norm.get("series") or [])]
+    cols = [s.get("color") or "#1f77b4" for s in (meta_norm.get("series") or [])]
+    o = ['<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="0 0 760 500" font-family="Microsoft YaHei, Arial, sans-serif">',
+         '  <rect width="760" height="500" fill="#ffffff"/>',
+         '  <text x="380" y="24" text-anchor="middle" font-size="16">%s</text>' % ti,
+         '  <text x="380" y="470" text-anchor="middle" font-size="13">%s</text>' % xl,
+         '  <text x="20" y="250" font-size="13" transform="rotate(-90 20 250)" text-anchor="middle">%s</text>' % yl,
+         '  <line x1="82" y1="420" x2="730" y2="420" stroke="#333"/>',
+         '  <line x1="82" y1="40" x2="82" y2="420" stroke="#333"/>']
+    for i, (nm, c) in enumerate(zip(names, cols)):
+        o.append('  <text x="%d" y="454" font-size="11" fill="%s">■ %s</text>' % (100 + i * 120, c, nm))
+    o.append('  <text x="82" y="492" font-size="9" fill="#6b6b6b">%s</text>' % note)
+    o.append('</svg>')
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(o) + "\n")
+
+
+def fallback(img, meta_path, outdir, err):
+    """任何一步失败都保证 data.csv / figure.svg / result.json 存在，并如实写 partial。"""
+    os.makedirs(outdir, exist_ok=True)
+    csv_path = os.path.join(outdir, "data.csv")
+    if not os.path.exists(csv_path):
+        open(csv_path, "w", encoding="utf-8", newline="").write("series,x,y\n")
+    meta_norm = {"x": {"label": "", "scale": "linear", "ticks": []}, "y": {"label": "", "scale": "linear", "ticks": []},
+                 "series": [], "title": ""}
+    try:
+        meta_norm = normalize_meta.normalize(json.load(open(meta_path, encoding="utf-8-sig")), [])
+    except Exception:  # noqa: BLE001
+        pass
+    svg_path = os.path.join(outdir, "figure.svg")
+    if not os.path.exists(svg_path):
+        try:
+            if not svg_out.draw(meta_norm, {}, svg_path, note="数据由 digitize.py 从图片估读（非原始测量记录）"):
+                ensure_svg(meta_norm, {}, svg_path, "digitize.py 运行失败，占位 SVG")
+        except Exception:  # noqa: BLE001
+            ensure_svg(meta_norm, {}, svg_path, "digitize.py 运行失败，占位 SVG")
+    case_id = os.path.splitext(os.path.basename(img or "case"))[0]
+    res_p = os.path.join(outdir, "result.json")
+    if not os.path.exists(res_p):
+        res = {"case_id": case_id, "status": "partial",
+               "artifacts": {"data_csv": csv_path, "figure_svg": svg_path, "report": os.path.join(outdir, "report.md")},
+               "series": [{"name": s.get("name"), "type": s.get("type", "line"), "color": s.get("color"), "points": 0}
+                          for s in meta_norm.get("series", [])],
+               "rows": 0, "selfcheck": {"verify": "FAIL"},
+               "uncertainty": ["digitize.py 运行失败（已写占位输出）：%s" % err],
+               "change_log": ["fallback: %s" % err]}
+        json.dump(res, open(res_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def _pick_json(indir, stem, exclude=()):
+    cands = [p for p in sorted(glob.glob(os.path.join(indir, "*.json"))) if p not in exclude]
+    if not cands:
+        return ""
+    for p in cands:
+        if os.path.splitext(os.path.basename(p))[0] == stem:
+            return p
+    for key in ("meta", "meta.json", "坐标", "curve", "case"):
+        for p in cands:
+            if key in os.path.basename(p).lower():
+                return p
+    return cands[0]
+
+
+def discover(indir, outdir):
+    """在输入目录里找所有图片（含子目录），每个配一个 meta.json。"""
+    exts = (".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff")
+    imgs = []
+    for root, _d, files in os.walk(indir):
+        for fn in sorted(files):
+            if fn.lower().endswith(exts):
+                imgs.append(os.path.join(root, fn))
+    imgs.sort()
+    pairs = []
+    for img in imgs:
+        d = os.path.dirname(img)
+        stem = os.path.splitext(os.path.basename(img))[0]
+        meta = _pick_json(d, stem, exclude={img})
+        pairs.append((img, meta))
+    return pairs
+
+
+def cli():
+    ap = argparse.ArgumentParser(description="digitize.py <图片> <meta.json> <输出目录>；参数可全部省略，自动在 /input 找输入、写 /app/output")
+    ap.add_argument("image", nargs="?", default=None)
+    ap.add_argument("meta", nargs="?", default=None)
+    ap.add_argument("outdir", nargs="?", default=None)
+    ap.add_argument("--tol", type=float, default=75.0, help="颜色距离阈值 (RGB 欧氏)")
+    ap.add_argument("--samples", type=int, default=60, help="每条折线最多输出采样点数")
+    ap.add_argument("--cases", default="", help="额外 JSON（默认：image 同目录 / 输入目录的 case.json）")
+    ap.add_argument("--input", default="/input")
+    ap.add_argument("--out", default="/app/output")
+    args = ap.parse_args()
+
+    # ---- 参数补全：支持 0 参数 / 目录参数（digitize.py <输入目录> <输出目录>）
+    img, meta, outdir = args.image, args.meta, args.outdir
+    indir = None
+    if img and os.path.isdir(img):
+        indir = img
+        img = None
+        if not outdir:
+            if meta and not os.path.isfile(meta) and not str(meta).lower().endswith(".json"):
+                outdir = meta
+            else:
+                outdir = args.out
+    elif img:
+        indir = os.path.dirname(os.path.abspath(img))
+    outdir = outdir or args.out
+    if indir and os.path.isdir(indir) and (img is None or not meta or not os.path.isfile(meta)):
+        pairs = discover(indir, outdir)
+        if pairs:
+            img, meta0 = pairs[0]
+            if meta is None or not os.path.isfile(str(meta)):
+                meta = meta0
+            if len(pairs) > 1:
+                print("digitize: %d images found, using %s" % (len(pairs), os.path.basename(img)))
+    if not img or not os.path.isfile(img):
+        # 没有图片：也写一份 partial 输出，别让调用方拿不到文件
+        fallback(img or "case", meta or "", os.path.abspath(outdir or args.out), "输入目录里没找到图片文件")
+        print("digitize: no image found -> partial outputs at %s" % os.path.abspath(outdir or args.out))
+        sys.exit(0)
+    if not meta or not os.path.isfile(meta):
+        fallback(img, "", os.path.abspath(outdir), "没有找到 meta.json")
+        print("digitize: no meta.json -> partial outputs at %s" % os.path.abspath(outdir))
+        sys.exit(0)
+    args.image, args.meta, args.outdir = img, meta, os.path.abspath(outdir)
+    try:
+        _run(args)
+    except BaseException as e:  # noqa: BLE001
+        import traceback
+        fallback(img, meta, os.path.abspath(outdir), "%s: %s" % (type(e).__name__, e))
+        print("digitize: FAILED %s: %s" % (type(e).__name__, e))
+        print(traceback.format_exc()[-800:])
+    sys.exit(0)
 
 
 if __name__ == "__main__":
-    main()
+    cli()
