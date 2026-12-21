@@ -1,0 +1,47 @@
+{
+ "x": {
+  "label": "时间 (min)",
+  "scale": "linear",
+  "ticks": [
+   0,
+   2,
+   4,
+   6,
+   8,
+   10
+  ]
+ },
+ "y": {
+  "label": "信号强度 (a.u.)",
+  "scale": "linear",
+  "ticks": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ]
+ },
+ "title": "示例：三组信号随时间变化",
+ "series": [
+  {
+   "name": "对照组",
+   "color": "#1f77b4",
+   "type": "line"
+  },
+  {
+   "name": "低剂量组",
+   "color": "#ff7f0e",
+   "type": "line"
+  },
+  {
+   "name": "高剂量组",
+   "color": "#2ca02c",
+   "type": "line"
+  }
+ ]
+}

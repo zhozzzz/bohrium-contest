@@ -13,6 +13,7 @@
 | [challenge-c0e1e220](challenge-c0e1e220/) | 统计分析与结果解读 | 假设检查先行 → 检验/效应量/CI/Holm → `stat_check`（C1–C8） |
 | [challenge-a0e888fa](challenge-a0e888fa/) | 科研数据清洗与处理 | 规则外置 `rules.json` + 逐格 before/after/action/reason + `verify_clean`（V1–V10） |
 | [challenge-c6011c12](challenge-c6011c12/) | 科研绘图·系列图的素材与风格统一 | 唯一风格源 `style.json` + 18 个 glyph 画法库 + restyle/author 双模式 + `check_series`（S1–S10） |
+| [challenge-c429b75d](challenge-c429b75d/) | S05 曲线图片的数据恢复与可编辑重绘 | `digitize.py`：坐标框/刻度检测 → 像素↔数值标定（线性/对数）→ 按颜色分系列（折线跟踪 / 竖棒落基线）→ `data.csv` + 可编辑 `figure.svg` + `verify_output`（V1–V10） |
 
 ## 怎么用
 
