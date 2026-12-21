@@ -1,0 +1,206 @@
+{
+ "input": {
+  "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\dirty_demo.csv",
+  "sha256": "934d03c329e81905bed53a11e154d89f12cf04fa42a634e1e3c175f8eca18965",
+  "rows": 25,
+  "cols": 7,
+  "columns": [
+   "样品编号",
+   "采样日期",
+   "组别",
+   "性别",
+   "浓度(mg/L)",
+   "pH",
+   "备注"
+  ],
+  "encoding": "utf-8-sig"
+ },
+ "output": {
+  "rows": 23,
+  "cols": 9,
+  "columns": [
+   "样品编号",
+   "采样日期",
+   "组别",
+   "性别",
+   "浓度(mg/L)",
+   "pH",
+   "备注",
+   "flag_outlier_浓度(mg/L)",
+   "flag_outlier_pH"
+  ],
+  "flag_columns": [
+   "flag_outlier_浓度(mg/L)",
+   "flag_outlier_pH"
+  ]
+ },
+ "rows": {
+  "in": 25,
+  "out": 23,
+  "removed_exact_duplicate": 1,
+  "removed_key_duplicate": 1,
+  "check": true
+ },
+ "fields": {
+  "样品编号": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 0,
+   "missing_pct_after": 0.0,
+   "missing_reasons": {},
+   "other_actions": {
+    "lowercase": 25,
+    "strip_whitespace": 1
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": null,
+   "n_unit_unknown": 0
+  },
+  "采样日期": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 0,
+   "missing_pct_after": 0.0,
+   "missing_reasons": {},
+   "other_actions": {
+    "convert_date": 3
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": null,
+   "n_unit_unknown": 0
+  },
+  "组别": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 0,
+   "missing_pct_after": 0.0,
+   "missing_reasons": {},
+   "other_actions": {
+    "categorical_map": 18,
+    "strip_whitespace": 1,
+    "lowercase": 1
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": null,
+   "n_unit_unknown": 0
+  },
+  "性别": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 0,
+   "missing_pct_after": 0.0,
+   "missing_reasons": {},
+   "other_actions": {
+    "categorical_map": 23
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": null,
+   "n_unit_unknown": 0
+  },
+  "浓度(mg/L)": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 5,
+   "missing_pct_after": 21.74,
+   "missing_reasons": {
+    "below_lod:<0.5": 1,
+    "not_detected:nd": 1,
+    "sentinel:-999": 1,
+    "out_of_range:[0,1000]": 1,
+    "missing_token:n/a": 1
+   },
+   "other_actions": {
+    "convert_unit": 1,
+    "set_missing": 5
+   },
+   "n_outliers_flagged": 1,
+   "outlier_bounds": [
+    6.6249999999999964,
+    16.025000000000002
+   ],
+   "n_unit_unknown": 0
+  },
+  "pH": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 1,
+   "missing_pct_after": 4.35,
+   "missing_reasons": {
+    "out_of_range:[0,14]": 1
+   },
+   "other_actions": {
+    "set_missing": 1,
+    "strip_whitespace": 1
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": [
+    6.799999999999999,
+    7.6
+   ],
+   "n_unit_unknown": 0
+  },
+  "备注": {
+   "n_cells_input": 25,
+   "n_cells_output": 23,
+   "n_missing_after": 2,
+   "missing_pct_after": 8.7,
+   "missing_reasons": {
+    "not_detected:未检测": 1,
+    "missing_token:n/a": 1,
+    "missing_token:-": 1
+   },
+   "other_actions": {
+    "strip_whitespace": 1,
+    "set_missing": 3
+   },
+   "n_outliers_flagged": 0,
+   "outlier_bounds": null,
+   "n_unit_unknown": 0
+  }
+ },
+ "dedup": {
+  "key_columns": [
+   "样品编号"
+  ],
+  "keep": "most_complete",
+  "exact_duplicate_rows": [
+   14
+  ],
+  "key_groups": [
+   {
+    "key": {
+     "样品编号": "s12"
+    },
+    "rows": [
+     11,
+     12
+    ],
+    "kept_row": 12,
+    "dropped_rows": [
+     11
+    ]
+   }
+  ],
+  "key_duplicate_rows": [
+   11
+  ]
+ },
+ "conversions": {
+  "unit": 1,
+  "date": 3,
+  "number_text": 0,
+  "lod_half": 0
+ },
+ "residual_issues": [],
+ "actions_total": 87,
+ "action_counts": {
+  "lowercase": 26,
+  "categorical_map": 41,
+  "strip_whitespace": 4,
+  "convert_date": 3,
+  "convert_unit": 1,
+  "set_missing": 9,
+  "flag_outlier": 1,
+  "drop_row": 2
+ }
+}

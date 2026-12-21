@@ -1,0 +1,52 @@
+{
+ "allowed_numbers": [
+  "10"
+ ],
+ "edits": [
+  {
+   "slide": 1,
+   "op": "set_notes",
+   "text": "这一页讲问题动机：用户能写出好看的 prompt，却说不清手要抬到什么角度；顺手交代这是作者三条观察里的第一条。"
+  },
+  {
+   "slide": 2,
+   "op": "compress",
+   "max_units": 120
+  },
+  {
+   "slide": 3,
+   "op": "replace_bullet",
+   "index": 1,
+   "text": "首步输入输出与原网络一致，原能力被完整保留"
+  },
+  {
+   "slide": 4,
+   "op": "set_claim",
+   "text": "条件 c 经零卷积加到 y 上，主干是锁定的副本"
+  },
+  {
+   "slide": 4,
+   "op": "set_claim",
+   "text": "条件 c 经 37% 的零卷积加到 y 上"
+  },
+  {
+   "slide": 7,
+   "op": "add_bullet",
+   "text": "断开高分辨率连接后训练更快"
+  },
+  {
+   "slide": 8,
+   "op": "remove_bullet",
+   "index": 0
+  },
+  {
+   "op": "move_slide",
+   "from": 4,
+   "to": 2
+  },
+  {
+   "op": "drop_slide",
+   "slide": 11
+  }
+ ]
+}

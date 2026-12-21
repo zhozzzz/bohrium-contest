@@ -1,0 +1,145 @@
+{
+ "data": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c0e1e220\\work\\demo_data.csv",
+ "table": null,
+ "group": "处理组",
+ "value": "细胞活力(%)",
+ "pair": null,
+ "question": "处理组是否改变细胞活力",
+ "alpha": 0.05,
+ "n_total_rows": 36,
+ "n_used": 34,
+ "n_dropped_missing": 2,
+ "duplicate_rows": 2,
+ "groups": [
+  "Control",
+  "Low",
+  "High"
+ ],
+ "n_groups": 3,
+ "descriptive": {
+  "Control": {
+   "n": 11,
+   "mean": 12.536363636363637,
+   "sd": 1.4901494738936276,
+   "median": 12.6,
+   "q1": 11.45,
+   "q3": 13.2,
+   "iqr": 1.75,
+   "min": 9.7,
+   "max": 14.8,
+   "outliers": [],
+   "outlier_rule": "Tukey 1.5*IQR",
+   "skew": -0.18240964722760586
+  },
+  "Low": {
+   "n": 11,
+   "mean": 23.61818181818182,
+   "sd": 3.121159458220032,
+   "median": 23.5,
+   "q1": 20.95,
+   "q3": 26.6,
+   "iqr": 5.650000000000002,
+   "min": 19.4,
+   "max": 27.7,
+   "outliers": [],
+   "outlier_rule": "Tukey 1.5*IQR",
+   "skew": -0.1755753626355427
+  },
+  "High": {
+   "n": 12,
+   "mean": 41.858333333333334,
+   "sd": 3.045550654295342,
+   "median": 42.1,
+   "q1": 39.325,
+   "q3": 43.275000000000006,
+   "iqr": 3.950000000000003,
+   "min": 38.0,
+   "max": 47.9,
+   "outliers": [],
+   "outlier_rule": "Tukey 1.5*IQR",
+   "skew": 0.46679886642638774
+  }
+ },
+ "assumptions": {
+  "normality": {
+   "Control": {
+    "K2": 0.18547056451451005,
+    "p": 0.9114347413117226,
+    "n": 11
+   },
+   "Low": {
+    "K2": 2.729426858805727,
+    "p": 0.2554538710681707,
+    "n": 11
+   },
+   "High": {
+    "K2": 0.7634801389275558,
+    "p": 0.6826724775685447,
+    "n": 12
+   }
+  },
+  "normality_method": "D'Agostino-Pearson K2",
+  "normality_confirmed": true,
+  "normality_note": "",
+  "levene_F": 3.1857587945662282,
+  "levene_p": 0.05517278105256481,
+  "variance_homogeneous": true
+ },
+ "effect_size": {
+  "name": "eta_squared",
+  "eta2": 0.9580867759399192,
+  "omega2": 0.9540927259297209
+ },
+ "test": {
+  "test": "oneway_anova",
+  "F": 354.311684679313,
+  "df1": 2,
+  "df2": 31,
+  "p": 4.43038604064628e-22,
+  "alpha": 0.05
+ },
+ "pairwise": [
+  {
+   "a": "Control",
+   "b": "Low",
+   "diff_b_minus_a": 11.081818181818184,
+   "p_raw": 3.4849475332780676e-08,
+   "p_holm": 3.4849475332780676e-08,
+   "ci95": [
+    8.85006952810549,
+    13.313566835530878
+   ]
+  },
+  {
+   "a": "Control",
+   "b": "High",
+   "diff_b_minus_a": 29.321969696969695,
+   "p_raw": 1.3139043402108392e-15,
+   "p_holm": 3.9417130206325175e-15,
+   "ci95": [
+    27.23179764602265,
+    31.412141747916742
+   ]
+  },
+  {
+   "a": "Low",
+   "b": "High",
+   "diff_b_minus_a": 18.240151515151513,
+   "p_raw": 3.984933131447826e-12,
+   "p_holm": 7.969866262895652e-12,
+   "ci95": [
+    15.559742013360495,
+    20.920561016942532
+   ]
+  }
+ ],
+ "summary": "3 组比较：oneway_anova 统计量 F=354.3，df=2，p=4.43e-22；效应量 {'name': 'eta_squared', 'eta2': 0.9580867759399192, 'omega2': 0.9540927259297209}；按 α=0.05 拒绝全局无差异",
+ "significant_at_alpha": true,
+ "caveats": [
+  "outliers identified by Tukey 1.5*IQR rule and kept; see descriptive.*.outliers for counts/values",
+  "missing values dropped pairwise (listwise on group & value) and counted: n_dropped_missing=2",
+  "duplicate rows detected but NOT removed: duplicate_rows=2 (decide with the data owner)",
+  "no multiple-comparison correction for the omnibus test; pairwise p-values use Holm adjustment",
+  "effect sizes reported with the test they match (g/t, r for MWU, eta2/epsilon2 for omnibus)"
+ ]
+}

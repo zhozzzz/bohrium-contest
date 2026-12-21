@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [],
+ "stats": {
+  "rows_in": 25,
+  "rows_out": 23,
+  "removed_exact": 1,
+  "removed_key": 1,
+  "residual_bad_cells": 0,
+  "log_vs_cleaned_fields_checked": 161,
+  "log_vs_cleaned_mismatch": 0,
+  "actions_total": 87,
+  "duplicate_rows_after": 0
+ }
+}

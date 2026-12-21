@@ -1,0 +1,28 @@
+# 第二期参赛作品（科研绘图与学术 PPT · Skill 作者赛）
+
+北京化工大学 · 赵照　｜　平台：玻尔科学空间（play.bohrium.com）北化分站
+
+本目录收录第二期提交的 7 个 Skill 作品，每个子目录对应一道赛题，内容是该题提交包的完整原件（`SKILL.md`、`SUBMISSION.md`、`scripts/`、`assets/`、`examples/`，部分含 `reference.md`）。
+
+| 目录 | 赛题 | 作品 |
+|---|---|---|
+| [ppt-c7b80f0d](ppt-c7b80f0d/) | 论文转学术 PPT：组织页面，也保留证据映射 | `SKILL.md` + 页级大纲/证据锚/建稿/自检脚本 |
+| [ppt-6ad93034](ppt-6ad93034/) | 学术 PPT 生成与编辑 | 证据锚定大纲 + 受约束页级编辑（`edits.json` → `slides_v2.pptx` + `edit_log.json` + `diff.md`） |
+| [ppt-710fbc72](ppt-710fbc72/) | 学术 PPT 模板与格式适配 | 模板母版/版式忠实套用 + 版式体检 `layout_audit`（L1–L8） |
+| [challenge-9562cc8d](challenge-9562cc8d/) | 科研数据可视化：给出结果，也保留计算依据 | 数据画像 → 图型选择 → 出图 → `figure_check`（F1–F9） |
+| [challenge-c0e1e220](challenge-c0e1e220/) | 统计分析与结果解读 | 假设检查先行 → 检验/效应量/CI/Holm → `stat_check`（C1–C8） |
+| [challenge-a0e888fa](challenge-a0e888fa/) | 科研数据清洗与处理 | 规则外置 `rules.json` + 逐格 before/after/action/reason + `verify_clean`（V1–V10） |
+| [challenge-c6011c12](challenge-c6011c12/) | 科研绘图·系列图的素材与风格统一 | 唯一风格源 `style.json` + 18 个 glyph 画法库 + restyle/author 双模式 + `check_series`（S1–S10） |
+
+## 怎么用
+
+每个作品的 `SKILL.md` 是一页快速开始：多数给出一条零参数命令（`python scripts/run.py` 或 `scripts/run_all.py`），自动找 `/input` 下的输入、产出写到 `/app/output`，并写 `result.json`（`case_id` / `status` / `artifacts` / `selfcheck` / `uncertainty` / `change_log`）。
+`SUBMISSION.md` 说明设计动机、核心约束与本地试跑结果（试跑用的是公开论文/合成数据，已逐处标注）。
+
+## 依赖
+
+全部为纯 Python 3 标准库；仅 PPT 三题建稿需要 `python-pptx`（缺失时脚本降级并在 `result.json` 标 `partial`），数据三题出图需要 `matplotlib`，其余无第三方依赖。
+
+## 第一期
+
+第一期 10 个作品（阅读/写作类）在本仓库根目录的 `submission-*` 目录，见根 [README](../README.md)。

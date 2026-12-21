@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [],
+ "stats": {
+  "assets_total": 3,
+  "assets_mapped": 3,
+  "objects": 3,
+  "figures": 3,
+  "objects_checked": 3,
+  "modes": [
+   "author",
+   "restyle"
+  ],
+  "png_ok": 3
+ }
+}

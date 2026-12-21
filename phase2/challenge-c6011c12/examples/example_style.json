@@ -1,0 +1,91 @@
+{
+ "name": "series-style-v1",
+ "palette": [
+  "#0072B2",
+  "#E69F00",
+  "#009E73",
+  "#D55E00",
+  "#CC79A7",
+  "#56B4E9",
+  "#F0E442",
+  "#333333"
+ ],
+ "roles": {
+  "primary": "#0072B2",
+  "secondary": "#E69F00",
+  "accent": "#009E73",
+  "neutral": "#999999",
+  "highlight": "#D55E00",
+  "line": "#333333",
+  "text": "#1A1A1A",
+  "muted": "#6B6B6B",
+  "bg": "#FFFFFF"
+ },
+ "fonts": [
+  "Arial",
+  "Helvetica",
+  "DejaVu Sans",
+  "sans-serif"
+ ],
+ "font_family": "Arial, Helvetica, 'DejaVu Sans', sans-serif",
+ "type_scale": {
+  "panel": 22,
+  "title": 16,
+  "label": 12,
+  "small": 10,
+  "legend": 10
+ },
+ "stroke_ladder": [
+  0.75,
+  1.0,
+  1.5,
+  2.25,
+  3.0
+ ],
+ "stroke_default": 1.5,
+ "glyph_stroke": 1.5,
+ "node_size": 57.142857142857146,
+ "canvas": {
+  "w": 1200,
+  "h": 800
+ },
+ "layout": {
+  "margin": 80,
+  "title_y": 56,
+  "panel_x": 28,
+  "panel_y": 48,
+  "label_dy": 30,
+  "edge_label_size": 10,
+  "default_orientation": "left-to-right"
+ },
+ "rules": {
+  "same_object_same_glyph": true,
+  "same_role_same_color": true,
+  "text_as_text": "labels kept as <text> (editable), never outlined",
+  "no_raster": "no <image> raster inside SVG unless the case supplies it",
+  "palette_only": "all fills/strokes must come from palette/roles"
+ },
+ "sources": {
+  "colors": [
+   "蓝",
+   "橙",
+   "灰"
+  ],
+  "fonts": [
+   "Arial"
+  ],
+  "raw": [
+   "{'colors': ['蓝', '橙', '灰'], 'fonts': ['Arial'], 'text': '同一对象在不同图里画法一致；配色、字体、线宽统一；标签为可编辑文本'}",
+   "['蓝', '橙', '灰']",
+   "['Arial']"
+  ]
+ },
+ "color_map": {
+  "#FF00FF": "#CC79A7",
+  "#00FF00": "#009E73",
+  "#1E90FF": "#56B4E9",
+  "#87CEEB": "#0072B2",
+  "#FFA500": "#E69F00",
+  "#FFD700": "#F0E442"
+ }
+}

@@ -1,0 +1,108 @@
+{
+ "figures": [
+  {
+   "id": "F1",
+   "mode": "restyle",
+   "title": "纳米粒递送核酸",
+   "png_ok": true,
+   "png_note": "ok",
+   "changes": {
+    "colors_mapped": 4,
+    "font_fixed": 3,
+    "font_size_snapped": 3,
+    "stroke_snapped": 2
+   },
+   "text_labels": [
+    "纳米粒递送核酸",
+    "纳米粒",
+    "DNA"
+   ],
+   "objects": [],
+   "n_nodes": 2,
+   "input_svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F1.svg",
+   "orientation": "left-to-right",
+   "required_labels": [
+    "纳米粒",
+    "DNA"
+   ],
+   "node_count_spec": 2,
+   "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.svg",
+   "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.png"
+  },
+  {
+   "id": "F2",
+   "mode": "restyle",
+   "title": "细胞摄取",
+   "png_ok": true,
+   "png_note": "ok",
+   "changes": {
+    "colors_mapped": 8,
+    "font_fixed": 3,
+    "font_size_snapped": 3,
+    "stroke_snapped": 2
+   },
+   "text_labels": [
+    "细胞摄取",
+    "细胞",
+    "纳米粒"
+   ],
+   "objects": [],
+   "n_nodes": 2,
+   "input_svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F2.svg",
+   "orientation": "left-to-right",
+   "required_labels": [
+    "细胞",
+    "纳米粒"
+   ],
+   "node_count_spec": 2,
+   "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.svg",
+   "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.png"
+  },
+  {
+   "id": "F3",
+   "mode": "author",
+   "title": "小鼠体内评价",
+   "png_ok": true,
+   "png_note": "ok",
+   "changes": {
+    "authored": true
+   },
+   "text_labels": [
+    "小鼠",
+    "纳米粒",
+    "细胞"
+   ],
+   "n_nodes": 3,
+   "objects": [
+    {
+     "node": "n1",
+     "object": "mouse",
+     "glyph": "mouse@57",
+     "label": "小鼠"
+    },
+    {
+     "node": "n2",
+     "object": "nanoparticle",
+     "glyph": "nanoparticle@57",
+     "label": "纳米粒"
+    },
+    {
+     "node": "n3",
+     "object": "cell",
+     "glyph": "cell@57",
+     "label": "细胞"
+    }
+   ],
+   "orientation": "left-to-right",
+   "required_labels": [
+    "小鼠",
+    "纳米粒",
+    "细胞"
+   ],
+   "node_count_spec": 3,
+   "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.svg",
+   "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.png"
+  }
+ ],
+ "style": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\style.json"
+}

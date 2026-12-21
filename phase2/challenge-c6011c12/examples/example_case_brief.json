@@ -1,0 +1,139 @@
+{
+ "case_dir": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth",
+ "case_id": "case-synth-01",
+ "output_contract": {
+  "required_files": [
+   "style.json",
+   "asset_map.json",
+   "result.json"
+  ],
+  "figures": "SVG（可编辑）+ PNG 预览",
+  "must_keep": "原图文本与节点数"
+ },
+ "figures": [
+  {
+   "id": "F1",
+   "title": "纳米粒递送核酸",
+   "desc": "",
+   "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F1.svg",
+   "labels": [
+    "纳米粒",
+    "DNA"
+   ],
+   "objects": [],
+   "node_count": 2,
+   "orientation": "left-to-right",
+   "action": "已有（改造风格）",
+   "raw": {
+    "id": "F1",
+    "title": "纳米粒递送核酸",
+    "svg": "figures/F1.svg",
+    "required_labels": [
+     "纳米粒",
+     "DNA"
+    ],
+    "node_count": 2,
+    "orientation": "left-to-right",
+    "action": "已有（改造风格）"
+   },
+   "mode": "restyle"
+  },
+  {
+   "id": "F2",
+   "title": "细胞摄取",
+   "desc": "",
+   "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F2.svg",
+   "labels": [
+    "细胞",
+    "纳米粒"
+   ],
+   "objects": [],
+   "node_count": 2,
+   "orientation": "left-to-right",
+   "action": "已有（改造风格）",
+   "raw": {
+    "id": "F2",
+    "title": "细胞摄取",
+    "svg": "figures/F2.svg",
+    "required_labels": [
+     "细胞",
+     "纳米粒"
+    ],
+    "node_count": 2,
+    "orientation": "left-to-right",
+    "action": "已有（改造风格）"
+   },
+   "mode": "restyle"
+  },
+  {
+   "id": "F3",
+   "title": "小鼠体内评价",
+   "desc": "",
+   "svg": null,
+   "labels": [
+    "小鼠",
+    "纳米粒",
+    "细胞"
+   ],
+   "objects": [],
+   "node_count": 3,
+   "orientation": "left-to-right",
+   "action": "新增",
+   "raw": {
+    "id": "F3",
+    "title": "小鼠体内评价",
+    "required_labels": [
+     "小鼠",
+     "纳米粒",
+     "细胞"
+    ],
+    "node_count": 3,
+    "orientation": "left-to-right",
+    "action": "新增"
+   },
+   "mode": "author"
+  }
+ ],
+ "assets": [
+  {
+   "id": "A1",
+   "name": "纳米粒素材",
+   "path": "assets/nanoparticle.svg",
+   "object": "纳米粒",
+   "desc": "",
+   "count": null
+  },
+  {
+   "id": "A2",
+   "name": "细胞素材",
+   "path": "assets/cell.svg",
+   "object": "细胞",
+   "desc": "",
+   "count": null
+  },
+  {
+   "id": "A3",
+   "name": "小鼠素材",
+   "path": "assets/mouse.svg",
+   "object": "小鼠",
+   "desc": "",
+   "count": null
+  }
+ ],
+ "style_requirements": {
+  "colors": [
+   "蓝",
+   "橙",
+   "灰"
+  ],
+  "fonts": [
+   "Arial"
+  ],
+  "raw": [
+   "{'colors': ['蓝', '橙', '灰'], 'fonts': ['Arial'], 'text': '同一对象在不同图里画法一致；配色、字体、线宽统一；标签为可编辑文本'}",
+   "['蓝', '橙', '灰']",
+   "['Arial']"
+  ]
+ },
+ "missing": []
+}

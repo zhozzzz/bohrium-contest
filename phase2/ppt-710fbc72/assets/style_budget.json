@@ -1,0 +1,9 @@
+{
+  "max_bullets": 5,
+  "max_bullet_units": 110,
+  "max_body_units": 380,
+  "max_title_units": 46,
+  "notes_overlap_max": 0.35,
+  "unit_rule": "汉字/全角字符记 2 单位，英文数字记 1 单位（outline_lint.py 的 units() 定义）",
+  "notes_length_hint": "60-150 字；一个讲法 + 一个过渡/补充"
+}

@@ -1,0 +1,34 @@
+{
+ "status": "success",
+ "case_id": null,
+ "artifacts": {
+  "figure_png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.png",
+  "figure_pdf": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.pdf",
+  "caption": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure_caption.txt",
+  "meta": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure_meta.json",
+  "data_dictionary": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\data_dictionary.md",
+  "profile": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\profile.json",
+  "chart_plan": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\chart_plan.json",
+  "figure_check": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure_check.json"
+ },
+ "selfcheck": {
+  "figure_check": "PASS",
+  "errors": [],
+  "warnings": [],
+  "groups_checked": 3,
+  "groups_mismatch": 0,
+  "png_dpi": [
+   300.0,
+   300.0
+  ],
+  "min_font_pt": 7,
+  "min_luminance_gap": 0.0361
+ },
+ "uncertainty": [],
+ "change_log": [
+  "data_profile rc=0",
+  "chart_advisor rc=0",
+  "make_figure rc=0",
+  "figure_check rc=0"
+ ]
+}

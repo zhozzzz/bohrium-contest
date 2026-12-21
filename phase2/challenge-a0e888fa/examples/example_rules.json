@@ -1,0 +1,62 @@
+{
+ "units": {
+  "浓度(mg/L)": {
+   "target": "mg/L",
+   "factors": {
+    "mg/L": 1.0,
+    "μg/mL": 1.0,
+    "ug/mL": 1.0,
+    "μg/L": 0.001,
+    "ug/L": 0.001,
+    "g/L": 1000.0
+   }
+  }
+ },
+ "limits": {
+  "pH": [
+   0,
+   14
+  ],
+  "浓度(mg/L)": [
+   0,
+   1000
+  ]
+ },
+ "lowercase": [
+  "样品编号",
+  "组别"
+ ],
+ "categorical_map": {
+  "组别": {
+   "对照组": [
+    "对照",
+    "ctl",
+    "control"
+   ],
+   "处理组": [
+    "处理",
+    "trt",
+    "treated"
+   ]
+  },
+  "性别": {
+   "male": [
+    "m",
+    "male",
+    "男"
+   ],
+   "female": [
+    "f",
+    "female",
+    "女"
+   ]
+  }
+ },
+ "dedup_key": [
+  "样品编号"
+ ],
+ "dedup_keep": "most_complete",
+ "round": {
+  "浓度(mg/L)": 2
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "case_id": null,
+ "status": "success",
+ "artifacts": {
+  "cleaned_csv": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\cleaned.csv",
+  "dq_report_md": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\dq_report.md",
+  "dq_report_json": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\dq_report.json",
+  "cleaning_log": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\cleaning_log.json",
+  "row_changes": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\row_changes.csv",
+  "manifest": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\manifest.json",
+  "clean_check": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-a0e888fa\\work\\out\\clean_check.json"
+ },
+ "rows": {
+  "in": 25,
+  "out": 23,
+  "removed_exact_duplicate": 1,
+  "removed_key_duplicate": 1,
+  "check": true
+ },
+ "action_counts": {
+  "lowercase": 26,
+  "categorical_map": 41,
+  "strip_whitespace": 4,
+  "convert_date": 3,
+  "convert_unit": 1,
+  "set_missing": 9,
+  "flag_outlier": 1,
+  "drop_row": 2
+ },
+ "selfcheck": {
+  "clean_check": "PASS",
+  "errors": [],
+  "warnings": []
+ },
+ "uncertainty": [
+  "limits and dedup_key come from rules; confirm they match the data's physical/business definition",
+  "outliers are flagged, not removed; sensitivity analysis (drop vs keep) left to the analyst"
+ ],
+ "change_log": [
+  "clean rc=0",
+  "verify_clean rc=0"
+ ]
+}

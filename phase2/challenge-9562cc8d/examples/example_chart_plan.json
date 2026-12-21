@@ -1,0 +1,33 @@
+{
+ "dataset": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\demo_data.csv",
+ "table": null,
+ "n_rows": 36,
+ "question": "处理组对细胞活力的影响",
+ "x": "处理组",
+ "y": "细胞活力(%)",
+ "hue": null,
+ "agg": "mean",
+ "error": "sd",
+ "annotate_n": true,
+ "palette": "okabe-ito",
+ "formats": [
+  "png",
+  "pdf"
+ ],
+ "dpi": 300,
+ "width_mm": 85,
+ "height_mm": 60,
+ "why": "分类 x（3 类）+ 数值 y：用长度比较组均值，误差线给 SD，柱上标 n。",
+ "not_recommended": [
+  "pie（角度比较无序分类会夸大差异）",
+  "3D 柱（透视扭曲长度）"
+ ],
+ "caption_template": "细胞活力(%) 随 处理组 的分布。柱高/点为均值，误差线为 标准差（SD），n = 每组样本数（见柱上标注）；未做推断统计，仅描述性汇总。数据来源：demo_data.csv。",
+ "errors": [],
+ "warnings": [],
+ "chart": "bar",
+ "x_label": "处理组",
+ "y_label": "细胞活力 (%)",
+ "title": "处理组对细胞活力的影响",
+ "notes": "missing values are dropped pairwise for the plotted columns; see profile.json for per-column missing counts"
+}

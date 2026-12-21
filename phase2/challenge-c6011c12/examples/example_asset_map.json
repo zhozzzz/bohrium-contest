@@ -1,0 +1,82 @@
+{
+ "objects": {
+  "mouse": {
+   "glyph": "mouse@57",
+   "figures": [
+    "F3"
+   ],
+   "nodes": [
+    {
+     "figure": "F3",
+     "node": "n1",
+     "label": "小鼠"
+    }
+   ]
+  },
+  "nanoparticle": {
+   "glyph": "nanoparticle@57",
+   "figures": [
+    "F3"
+   ],
+   "nodes": [
+    {
+     "figure": "F3",
+     "node": "n2",
+     "label": "纳米粒"
+    }
+   ]
+  },
+  "cell": {
+   "glyph": "cell@57",
+   "figures": [
+    "F3"
+   ],
+   "nodes": [
+    {
+     "figure": "F3",
+     "node": "n3",
+     "label": "细胞"
+    }
+   ]
+  }
+ },
+ "assets": [
+  {
+   "id": "A1",
+   "name": "纳米粒素材",
+   "object": "纳米粒",
+   "glyph": "nanoparticle",
+   "path": "assets/nanoparticle.svg",
+   "used_in_figures": [
+    "F3"
+   ],
+   "count": null,
+   "mapped": true
+  },
+  {
+   "id": "A2",
+   "name": "细胞素材",
+   "object": "细胞",
+   "glyph": "cell",
+   "path": "assets/cell.svg",
+   "used_in_figures": [
+    "F3"
+   ],
+   "count": null,
+   "mapped": true
+  },
+  {
+   "id": "A3",
+   "name": "小鼠素材",
+   "object": "小鼠",
+   "glyph": "mouse",
+   "path": "assets/mouse.svg",
+   "used_in_figures": [
+    "F3"
+   ],
+   "count": null,
+   "mapped": true
+  }
+ ],
+ "unmapped_assets": []
+}

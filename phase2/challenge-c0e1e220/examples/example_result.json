@@ -1,0 +1,33 @@
+{
+ "case_id": null,
+ "status": "success",
+ "artifacts": {
+  "stats_result": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c0e1e220\\work\\out\\stats_result.json",
+  "stats_report": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c0e1e220\\work\\out\\stats_report.md",
+  "stat_check": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c0e1e220\\work\\out\\stat_check.json"
+ },
+ "summary": "3 组比较：oneway_anova 统计量 F=354.3，df=2，p=4.43e-22；效应量 {'name': 'eta_squared', 'eta2': 0.9580867759399192, 'omega2': 0.9540927259297209}；按 α=0.05 拒绝全局无差异",
+ "test": "oneway_anova",
+ "p": 4.43038604064628e-22,
+ "effect_size": {
+  "name": "eta_squared",
+  "eta2": 0.9580867759399192,
+  "omega2": 0.9540927259297209
+ },
+ "selfcheck": {
+  "stat_check": "PASS",
+  "errors": [],
+  "warnings": []
+ },
+ "uncertainty": [
+  "outliers identified by Tukey 1.5*IQR rule and kept; see descriptive.*.outliers for counts/values",
+  "missing values dropped pairwise (listwise on group & value) and counted: n_dropped_missing=2",
+  "duplicate rows detected but NOT removed: duplicate_rows=2 (decide with the data owner)",
+  "no multiple-comparison correction for the omnibus test; pairwise p-values use Holm adjustment",
+  "effect sizes reported with the test they match (g/t, r for MWU, eta2/epsilon2 for omnibus)"
+ ],
+ "change_log": [
+  "analysis rc=0",
+  "stat_check rc=0"
+ ]
+}

@@ -1,0 +1,14 @@
+{
+  "missing_tokens": ["", "na", "n/a", "nan", "null", "none", "-", "--", "missing", "unknown", "空"],
+  "not_detected_tokens": ["未检测", "nd", "bdl", "not detected", "未检出"],
+  "sentinels": [-999, -9999, 9999, -99],
+  "lod_policy": "missing",
+  "units": {},
+  "limits": {},
+  "lowercase": [],
+  "categorical_map": {},
+  "dedup_key": [],
+  "dedup_keep": "most_complete",
+  "outlier_iqr_k": 1.5,
+  "round": {}
+}

@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [],
+ "stats": {
+  "groups_checked": 3
+ },
+ "test": "oneway_anova",
+ "p": 4.43038604064628e-22
+}

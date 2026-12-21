@@ -1,0 +1,82 @@
+{
+ "deck": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\ppt-710fbc72\\v2test\\slides.pptx",
+ "slide_size_in": [
+  13.333,
+  7.5
+ ],
+ "masters": 1,
+ "slides": 10,
+ "layouts_used": {
+  "Title Slide": 1,
+  "Title and Content": 8,
+  "Picture with Caption": 1
+ },
+ "findings": [],
+ "per_slide": [
+  {
+   "slide": 1,
+   "layout": "Title Slide",
+   "shapes": 4,
+   "issues": []
+  },
+  {
+   "slide": 2,
+   "layout": "Title and Content",
+   "shapes": 2,
+   "issues": []
+  },
+  {
+   "slide": 3,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 4,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 5,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 6,
+   "layout": "Picture with Caption",
+   "shapes": 5,
+   "issues": []
+  },
+  {
+   "slide": 7,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 8,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 9,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 10,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  }
+ ],
+ "summary": {
+  "total_issues": 0,
+  "by_code": {},
+  "severe": 0
+ }
+}

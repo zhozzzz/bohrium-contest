@@ -1,0 +1,116 @@
+{
+ "case_id": "case-synth-01",
+ "status": "success",
+ "artifacts": {
+  "style": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\style.json",
+  "style_md": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\style.md",
+  "asset_map": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\asset_map.json",
+  "figures": [
+   {
+    "id": "F1",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.png",
+    "mode": "restyle"
+   },
+   {
+    "id": "F2",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.png",
+    "mode": "restyle"
+   },
+   {
+    "id": "F3",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.png",
+    "mode": "author"
+   }
+  ],
+  "series_report": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\series_report.json"
+ },
+ "figures": [
+  {
+   "id": "F1",
+   "mode": "restyle",
+   "n_nodes": 2,
+   "required_labels": [
+    "纳米粒",
+    "DNA"
+   ],
+   "png_ok": true,
+   "changes": {
+    "colors_mapped": 4,
+    "font_fixed": 3,
+    "font_size_snapped": 3,
+    "stroke_snapped": 2
+   }
+  },
+  {
+   "id": "F2",
+   "mode": "restyle",
+   "n_nodes": 2,
+   "required_labels": [
+    "细胞",
+    "纳米粒"
+   ],
+   "png_ok": true,
+   "changes": {
+    "colors_mapped": 8,
+    "font_fixed": 3,
+    "font_size_snapped": 3,
+    "stroke_snapped": 2
+   }
+  },
+  {
+   "id": "F3",
+   "mode": "author",
+   "n_nodes": 3,
+   "required_labels": [
+    "小鼠",
+    "纳米粒",
+    "细胞"
+   ],
+   "png_ok": true,
+   "changes": {
+    "authored": true
+   }
+  }
+ ],
+ "objects": {
+  "mouse": [
+   "F3"
+  ],
+  "nanoparticle": [
+   "F3"
+  ],
+  "cell": [
+   "F3"
+  ]
+ },
+ "selfcheck": {
+  "check_series": "PASS",
+  "errors": [],
+  "warnings": []
+ },
+ "uncertainty": [],
+ "change_log": [
+  "case_brief rc=0",
+  "style rc=0",
+  "build_series rc=0",
+  "check_series rc=0"
+ ],
+ "output_contract": {
+  "required_files": [
+   "style.json",
+   "asset_map.json",
+   "result.json"
+  ],
+  "figures": "SVG（可编辑）+ PNG 预览",
+  "must_keep": "原图文本与节点数"
+ },
+ "required_files": [
+  "style.json",
+  "asset_map.json",
+  "result.json"
+ ],
+ "must_keep": "原图文本与节点数"
+}

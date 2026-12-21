@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [],
+ "stats": {
+  "png_dpi": [
+   300.0,
+   300.0
+  ],
+  "png_px": [
+   991,
+   696
+  ],
+  "pdf_bytes": 16240,
+  "caption_len": 146,
+  "groups_checked": 3,
+  "groups_mismatch": 0,
+  "min_luminance_gap_first4": 0.0361,
+  "min_font_pt": 7
+ },
+ "chart": "bar",
+ "files": {
+  "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.png",
+  "pdf": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.pdf"
+ }
+}

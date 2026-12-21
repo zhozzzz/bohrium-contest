@@ -18,3 +18,9 @@
 | submission-kgraph | 阅读15 文献知识图谱构建 |
 
 每个目录内包含 SKILL.md（Skill 本体与调用说明）、scripts/（可运行脚本）、references/（受控词表与 schema）、templates/、examples/。所有脚本仅做确定性校验与格式转换，实际阅读与写作由 Agent 完成。
+
+---
+
+## 第二期（科研绘图与学术 PPT）
+
+第二期的 7 个 Skill 作品在 [`phase2/`](phase2/) 目录，索引见 [phase2/README.md](phase2/README.md)。

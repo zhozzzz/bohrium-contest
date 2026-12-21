@@ -1,0 +1,10 @@
+{
+  "font_pt": {"body": 8, "axis_label": 8, "tick": 7, "legend": 7, "corner_note": 6.5, "min_allowed": 7},
+  "figure_mm": {"single_column": 85, "wide_categorical": 120, "double_column": 180, "min": 70, "max": 190, "default_height": 60},
+  "export": {"dpi": 300, "formats": ["png", "pdf"], "pdf_fonttype": 42},
+  "palette": {"name": "okabe-ito",
+              "colors": ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#D55E00", "#56B4E9", "#F0E442", "#000000"],
+              "grayscale_min_luminance_gap": 0.03},
+  "annotation": {"error_bar": "sd", "annotate_n": true, "caption_requires": ["error_bar_definition", "n =", "stat_method"]},
+  "chart_rules": "assets/chart_rules.md"
+}

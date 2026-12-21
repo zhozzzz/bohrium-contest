@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "paper-to-slides outline (evidence-anchored)",
+  "type": "object",
+  "required": ["case_id", "mainline", "slides"],
+  "properties": {
+    "case_id": {"type": "string"},
+    "language": {"type": "string", "enum": ["zh", "en"]},
+    "audience": {"type": "string"},
+    "duration_min": {"type": "number"},
+    "slide_limit": {"type": "integer", "minimum": 3},
+    "mainline": {
+      "type": "object",
+      "required": ["question", "method", "key_result", "limitation"],
+      "properties": {
+        "question": {"type": "string"},
+        "method": {"type": "string"},
+        "key_result": {"type": "string"},
+        "limitation": {"type": "string"}
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "title", "claim", "evidence", "notes"],
+        "properties": {
+          "id": {"type": "integer"},
+          "type": {"type": "string",
+                   "enum": ["title", "section", "agenda", "question", "method", "result",
+                            "figure", "table", "limitation", "summary"]},
+          "title": {"type": "string", "maxLength": 90},
+          "claim": {"type": "string"},
+          "bullets": {"type": "array", "maxItems": 5, "items": {"type": "string"}},
+          "caption": {"type": "string", "description": "图/表页的题注（用论文原题注，截断到一行）"},
+          "image": {"type": "string", "description": "图/表页的图片路径（相对 outline 所在目录或绝对路径）"},
+          "table": {"type": "object",
+                    "properties": {"columns": {"type": "array"}, "rows": {"type": "array"}}},
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["page", "quote"],
+              "properties": {
+                "page": {"type": "integer", "minimum": 1},
+                "kind": {"enum": ["text", "figure", "table", "section"]},
+                "ref": {"type": "string", "examples": ["Figure 2", "Section 3.2", "Table 1"]},
+                "quote": {"type": "string", "description": "必须是该页文本的逐字子串（>=12 字符）"}
+              }
+            }
+          },
+          "notes": {"type": "string", "description": "讲稿备注：怎么讲/为什么/被问到怎么答；不要复述页面文字"}
+        }
+      }
+    }
+  }
+}

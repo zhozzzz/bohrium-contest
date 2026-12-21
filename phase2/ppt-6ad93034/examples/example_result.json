@@ -1,0 +1,43 @@
+{
+ "case_id": "demo-controlnet-2023",
+ "status": "partial",
+ "slide_count": 12,
+ "artifacts": {
+  "deck_pptx": "/app/output/slides.pptx",
+  "deck_edited_pptx": "/app/output/slides_v2.pptx",
+  "preview_pdf": null,
+  "preview_png": [],
+  "evidence_map_json": "/app/output/slides_evidence_map.json",
+  "evidence_map_csv": "/app/output/slides_evidence_map.csv",
+  "outline": "/app/work/outline.json",
+  "edit_log": "/app/output/edit_log.json",
+  "versions": "/app/output/versions.json",
+  "diff_md": "/app/output/diff.md",
+  "diff_json": "/app/output/diff.json"
+ },
+ "render": {
+  "pdf": null,
+  "png": [],
+  "engine": null,
+  "unavailable_reason": "soffice_not_found"
+ },
+ "selfcheck": {
+  "outline_lint": "PASS",
+  "quotes": "12/12",
+  "numbers": "40/40",
+  "evidence_slides": "11/11",
+  "check_deck": "PASS",
+  "notes": "11/11"
+ },
+ "edits": {"applied": 8, "rejected": 1, "slides_after": 11},
+ "uncertainty": [
+  "示例运行环境没有 LibreOffice，未生成 PDF/PNG 预览（status=partial）；装有 office-renderer 的评测环境会补出预览",
+  "编辑指令里有一条故意违规（37%）被 I1 拒绝并回滚；这类小整数鉴别力限制见 REFERENCE 4.1"
+ ],
+ "change_log": [
+  "build_deck: slides=12 template=True deck=False",
+  "edit_deck: compress/claim/notes/bullet/move/drop → slides_v2.pptx（applied 8, rejected 1）",
+  "diff_decks: slides 12 -> 11, changed 7 slides",
+  "finalize_result: merged outline_lint/check_deck selfcheck"
+ ]
+}
