@@ -1,71 +1,79 @@
-# reference.md — 字段、参数与容差
+# reference.md — 字段、模式、兜底与边界
 
-## meta.json 可接受的写法（normalize_meta.py 递归搜索，不挑 schema）
+## meta.json 可识别的写法（归一器递归搜索，不挑 schema）
 
-| 信息 | 常见写法（任一） |
+| 信息 | 认的写法（任一） |
 |---|---|
-| x 轴名 | `x_label` / `xlabel` / `x_title` / `x.name` / `x轴` / `横轴名称` / `axes.x.label` |
-| x 刻度 | `x_ticks` / `xticks` / `x.tick_labels` / `x刻度` / `axes.x.ticks`（元素可为数字、数字串、`{"value": 0}`） |
-| x 尺度 | `x_scale` / `xscale` / `x.type`（含 `log`/`对数` → log，其余 linear） |
-| y 轴名/刻度/尺度 | 同上，`y_` 前缀或 `y` 子字典 |
-| 系列 | `series` / `series_list` / `datasets` / `curves` / `bars` / `数据系列`；元素为 `{"name","color","type"}` 或 `{名字: {...}}` |
-| 系列颜色 | `#1f77b4`、`#abc`、`rgb(31,119,180)`、`[31,119,180]`、`tab:blue`、`blue`、`C0`… |
-| 系列类型 | `type` / `kind` / `chart_type` / `类型`：含 `bar`/`柱`/`竖棒` → bar，否则 line |
-| 标题 | `title` / `chart_title` / `标题`（非轴名时） |
+| x 轴名 | `xlabel` / `x_label` / `xLabel` / `xtitle` / `x.name` / `横轴` / `x轴` … |
+| x 刻度 | `x_ticks` / `xticks` / `x.tick_labels` / `x刻度`（元素可为数字、数字串、`{"value": 0}`） |
+| x 尺度 | `x_scale` / `xscale` / `x.type`（含 `log`/`对数` → log，否则 linear） |
+| y 轴名 / 刻度 / 尺度 | 同上，`y` 前缀或 `y` 子字典；`y_ticks: []` → 比例轴 |
+| 系列 | `series` / `data_series` / `datasets` / `lines` / `curves` / `bars` / `系列`；元素 `{name, color, kind}` 或 `{名字: {...}}` |
+| 系列颜色 | `#rrggbb` / `#rgb` / `rgb(r,g,b)` / `[31,119,180]` / `tab:blue` / `blue` / `C0` … |
+| 系列类型 | `kind` / `type` / `chart_type` / `类型`：含 `bar`/`stick`/`柱`/`竖棒`/`column` → sticks，否则 line |
+| 标题 | `title` / `chart_title` / `标题` |
 
-归一结果写在 `<out>/meta_norm.json`：
-
+归一结果写到 `<out>/meta_norm.json`：
 ```json
-{"x": {"label": "时间 (min)", "scale": "linear", "ticks": [0, 2, 4, 6, 8, 10]},
- "y": {"label": "信号强度 (a.u.)", "scale": "linear", "ticks": [0, 1, 2, 3, 4, 5, 6, 7, 8]},
- "title": "示例：三组信号随时间变化",
- "series": [{"name": "对照组", "color": "#1f77b4", "type": "line"}]}
+{"x": {"label": "…", "scale": "linear", "ticks": [0, 40, 80], "prop": false},
+ "y": {"label": "…", "scale": "linear", "ticks": [0.0, 0.2, …, 1.0], "prop": true},
+ "series": [{"name": "0.1 C", "color": "#1f77b4", "type": "line"}], "title": "…"}
 ```
-
-字段没被认出来时：直接改 `meta.json`（推荐用上表左列的键名），或手改 `meta_norm.json` 后重跑
-（`digitize.py` 每次会用 `meta.json` 重写 `meta_norm.json`，手改请改 `meta.json` 或另存后 `--meta` 指向它）。
 
 ## digitize.py 参数
 
 ```
-digitize.py <image> <meta.json> <outdir> [--tol 75] [--samples 60] [--cases case.json]
+digitize.py <image> <meta.json> <outdir> [--tol 75] [--samples 60] [--cases extra.json] [--input /input] [--out /app/output]
 ```
-- `--tol`：最近色分类的 RGB 欧氏阈值。线细/半透明可升到 90–110；两系列颜色相近要降到 40–50。
-- `--samples`：每条折线输出的点数上限（按 x 分箱取中位）。
-- `--cases`：额外 JSON 路径（默认找 image 同目录或 meta 同目录的 `case.json`）。
+- `--tol`：最近色分类的 RGB 欧氏阈值。颜色浅/JPEG 噪声可升到 90–110；两系列颜色接近降到 40–50。
+- `--samples`：每条折线最多输出点数（按 x 分箱取中位）。
+- 不给位置参数：在 `--input`（默认 `/input`）里递归找 `*.png/jpg/jpeg/bmp/webp/tif`，每张图配同目录 `meta.json`（或同名 json / 唯一的 json），写到 `--out`（默认 `/app/output`）；多张图时只处理第一张（在 `result.json.uncertainty` 注明），可对每张图分别传位置参数。
 
 ## calibration.json
 
 | 字段 | 含义 |
 |---|---|
-| `x.a / x.b / x.scale` | 值 = a·像素 + b（log 尺度下为 log10(值) = a·像素 + b） |
+| `x.a / x.b / x.scale` | 值 = a·像素 + b（log 尺度下 log10(值) = a·像素 + b；比例轴 a=1/框宽 或 -1/框高） |
 | `x.resid` | 拟合最大残差（linear 为数值单位；log 为 log10 单位） |
-| `x.mode` | `full`（刻度数相等全量拟合）/ `subset`（连续子集）/ `frame_edge`（退回：框边=刻度区间） |
+| `x.mode` | `full`（刻度数相等）/ `subset`（连续子集）/ `proportion`（框边比例）/ `frame_edge`（退回：框边=首尾刻度） |
 | `x.direction` | `out`（刻度朝外）/ `in`（朝内）/ `frame` |
 | `x.pix / x.vals` | 配对用的像素位置与刻度值 |
-| `frame` | 坐标框 left/right/top/bottom |
+| `frame` | 坐标框 left/right/top/bottom；`image_size` |
 
-## verify_output.py 检查（V1–V10）
+## 产物与退出码
 
-V1 `data.csv` 表头 `series,x,y`｜V2 数值合法｜V3 每个系列点数（line ≥2，bar ≥1）｜V4 每系列 x 单调不减｜
-V5 点落在刻度范围外（软，warning）｜V6 `<text>` ≥3｜V7 无 `<image>`/base64｜V8 SVG 含系列名｜
-V9 line 有 `data-kind="line"`、bar 有 `data-kind="bar"`｜V10 轴名在 SVG 文本里、系列色出现（warning）
+`data.csv`（表头 `series,x,y`）、`figure.svg`、`calibration.json`、`meta_norm.json`、`report.md`、`verify.json`（`ok/errors`）、`result.json`（`case_id/status/artifacts/series/rows/selfcheck/uncertainty/change_log`）。
+**任何情况 exit 0**；`status=partial` 表示有自检项没过或走了兜底。
 
-## 失败兜底（脚本永远 exit 0）
+## 失败兜底
 
-| 情况 | 脚本行为 |
+| 情况 | 行为 |
 |---|---|
-| 参数缺失/传了目录 | 自动在输入目录（默认 `/input`）找 `*.png/jpg/...` 与配对 `meta.json` |
-| 有图无 meta | 写 `data.csv`（表头）、占位 `figure.svg`（轴名/标题/图例文字）、`result.json`（`status=partial`） |
-| meta 认不出刻度/系列 | 同上（`uncertainty` 写"找不到 x/y 刻度"等） |
-| 找不到坐标框 | 退回内容外接框 `guess_frame`，记 `uncertainty`，继续标定 |
-| 任意异常 | 捕获后写 partial 三件套并打印 traceback 摘要，**exit 0** |
-| `verify_output` FAIL | 仍写全部产物，`result.json.status=partial`，不抛错 |
+| 参数缺失 / 传了目录 | 自动发现输入（默认 `/input` → `/app/output`） |
+| 有图无 meta / meta 坏了 | 写 `data.csv`（表头）、占位 `figure.svg`（标题/轴名/图例文字 + 空坐标轴）、`result.json`（partial） |
+| 找不到坐标框 | `guess_frame`（内容外接框）继续，写 `uncertainty` |
+| 深色阈值 110 找不到框 | 依次放宽到 150、190（浅色线条/JPEG） |
+| 刻度检测失败 | 退回 `frame_edge`（框边=首尾刻度值），写 `uncertainty` |
+| 任意异常 | 捕获 → 写 partial 三件套 → 打印摘要 → exit 0 |
 
-## 能力边界（写进 result.json.uncertainty 的情况）
+## 能力边界（写进 uncertainty）
 
-- 刻度检测不到 → `frame_edge` 标定（刻度与框边不一致时会有系统偏差）；
-- 曲线被其它系列遮挡/出框 → 跟踪轨迹短，点数少；
-- 多条同色曲线 → 只跟踪最长的那条；
-- 柱状图柱子悬空（不落基线）、堆叠柱、负值柱 → 会被滤掉或算错，需人工核对 `report.md`；
-- 散点、误差棒、双 y 轴、子图 → 不处理（超出题目范围）。
+- 刻度线检测不到时用框边，若图有留白会有系统偏差；
+- 多条同色曲线只跟踪 x 跨度最长的一条；被图例遮住的段靠预测续接（最宽约 12% 框宽）；
+- 柱子/细棒必须从基线（y=0 附近或框底）起，悬空柱/负值柱/堆叠柱不适用；
+- 散点、误差棒、双 y 轴、子图不处理（只取主框）；
+- 图例色块若正好盖在同色曲线上，会当成数据段（多轨迹按跨度取胜，一般选的是真曲线）。
+
+## 本地自测（7 组合成案例，见 SUBMISSION.md）
+
+| 案例 | 内容 | 最大恢复误差（相对量程） |
+|---|---|---|
+| c1_line | 契约示例折线 2 系列（含标题/轴名/图例） | 0.44% |
+| c2_log | 对数 y 轴 2 系列 | 0.011 decade（≈2.5%） |
+| c3_sticks | 竖棒 2 系列（图例在左上，压着第 1 根柱） | 0.20% |
+| c4_prop | `y_ticks: []` 比例轴 2 系列 | 0.44% |
+| c5_jpeg | JPEG 质量 55 | 0.46% |
+| c6_multi | 3 系列 + 网格 + 图例右上压曲线 | 0.59% |
+| c7_stem | stem 细棒（linewidth 2.5，带 marker） | 1.3% |
+
+**以上为本地合成案例，不是官方评测结果。**

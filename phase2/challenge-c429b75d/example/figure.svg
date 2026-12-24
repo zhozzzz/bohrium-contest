@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="0 0 760 500" font-family="Arial, Helvetica, 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+  <text x="406.0" y="22" font-size="15" text-anchor="middle" fill="#1a1a1a">Charge profiles</text>
+  <rect x="82" y="34" width="648" height="386" fill="#ffffff" stroke="none"/>
+  <line x1="82" y1="420" x2="730" y2="420" stroke="#333333" stroke-width="1"/>
+  <line x1="82" y1="34" x2="82" y2="420" stroke="#333333" stroke-width="1"/>
+  <g id="xticks" data-axis="x">
+    <line x1="82.0" y1="420.0" x2="82.0" y2="425.0" stroke="#333333" stroke-width="1"/>
+    <text x="82.0" y="439.0" font-size="11" text-anchor="middle" fill="#1a1a1a">0</text>
+    <line x1="244.0" y1="420.0" x2="244.0" y2="425.0" stroke="#333333" stroke-width="1"/>
+    <text x="244.0" y="439.0" font-size="11" text-anchor="middle" fill="#1a1a1a">40</text>
+    <line x1="406.0" y1="420.0" x2="406.0" y2="425.0" stroke="#333333" stroke-width="1"/>
+    <text x="406.0" y="439.0" font-size="11" text-anchor="middle" fill="#1a1a1a">80</text>
+    <line x1="568.0" y1="420.0" x2="568.0" y2="425.0" stroke="#333333" stroke-width="1"/>
+    <text x="568.0" y="439.0" font-size="11" text-anchor="middle" fill="#1a1a1a">120</text>
+    <line x1="730.0" y1="420.0" x2="730.0" y2="425.0" stroke="#333333" stroke-width="1"/>
+    <text x="730.0" y="439.0" font-size="11" text-anchor="middle" fill="#1a1a1a">160</text>
+  </g>
+  <g id="yticks" data-axis="y">
+    <line x1="77.0" y1="420.0" x2="82.0" y2="420.0" stroke="#333333" stroke-width="1"/>
+    <text x="73.0" y="424.0" font-size="11" text-anchor="end" fill="#1a1a1a">2.5</text>
+    <line x1="77.0" y1="291.3" x2="82.0" y2="291.3" stroke="#333333" stroke-width="1"/>
+    <text x="73.0" y="295.3" font-size="11" text-anchor="end" fill="#1a1a1a">3</text>
+    <line x1="77.0" y1="162.7" x2="82.0" y2="162.7" stroke="#333333" stroke-width="1"/>
+    <text x="73.0" y="166.7" font-size="11" text-anchor="end" fill="#1a1a1a">3.5</text>
+    <line x1="77.0" y1="34.0" x2="82.0" y2="34.0" stroke="#333333" stroke-width="1"/>
+    <text x="73.0" y="38.0" font-size="11" text-anchor="end" fill="#1a1a1a">4</text>
+  </g>
+  <text x="406.0" y="478" font-size="13" text-anchor="middle" fill="#1a1a1a">Specific capacity (mAh g⁻¹)</text>
+  <text x="18" y="227.0" font-size="13" text-anchor="middle" fill="#1a1a1a" transform="rotate(-90 18 227.0)">Voltage (V)</text>
+  <g data-series="0.1 C" data-kind="line">
+    <polyline points="84.4,289.5 96.0,284.9 106.7,280.6 117.5,276.5 128.3,271.9 139.1,267.8 149.9,263.7 160.7,259.4 171.5,255.6 182.3,251.5 193.8,247.1 204.6,243.6 215.4,240.1 226.2,237.6 237.0,234.9 247.7,233.3 258.5,232.2 269.3,231.1 280.1,232.2 291.6,233.3 302.4,235.4 313.2,238.4 324.0,242.0 334.8,245.5 345.6,249.6 356.4,252.6 367.2,254.5 377.9,256.1 388.7,255.0 397.4,253.4 411.8,249.0 421.8,243.0 431.9,236.5 443.4,224.0 454.2,213.7 465.0,201.7 475.8,189.5 486.6,177.2 497.4,165.5 508.9,153.0 519.7,142.4 530.4,132.6 541.2,123.4 552.0,115.8 562.8,108.2 573.6,101.7 584.4,95.7 595.2,89.7 606.0,84.8 616.8,79.6 628.3,74.5 639.1,70.1 649.9,65.5 660.7,60.9 671.4,56.8 682.2,52.2 693.0,48.1 703.8,43.5 714.6,39.4 726.1,35.0" fill="none" stroke="#1f77b4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g data-series="1 C" data-kind="line">
+    <polyline points="84.4,353.7 96.0,349.9 106.7,345.8 117.5,342.3 128.3,338.2 139.1,334.9 149.9,331.7 160.7,328.4 171.5,326.2 182.3,324.3 193.8,323.5 204.6,324.1 215.4,324.9 226.2,329.0 237.0,333.3 247.7,338.2 258.5,343.9 269.3,349.1 280.1,351.5 291.6,353.7 302.4,351.3 313.2,345.8 324.0,339.8 334.8,327.9 345.6,315.9 356.4,303.1 367.2,289.8 377.9,276.8 388.7,265.9 399.5,256.1 411.0,247.1 421.8,240.3 432.6,233.3 443.4,228.4 454.2,223.2 465.0,218.6 475.8,214.5 486.6,210.4 497.4,206.6 508.9,202.5 519.7,198.4 530.4,194.6 541.2,190.8 552.0,187.0 562.8,183.2 573.6,179.1 584.4,175.6 595.2,171.5 606.0,167.5 616.8,163.9 628.3,159.8 639.1,156.0 649.9,152.0 660.7,147.9 671.4,144.3 682.2,140.3 693.0,136.7 703.8,132.6 714.6,129.1 726.1,124.8" fill="none" stroke="#ff7f0e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g id="legend">
+    <rect x="580" y="42" width="142" height="46" fill="#ffffff" fill-opacity="0.85" stroke="#bbbbbb" stroke-width="1"/>
+    <line x1="588" y1="54" x2="604" y2="54" stroke="#1f77b4" stroke-width="2.5"/>
+    <text x="610" y="58" font-size="11" fill="#1a1a1a">0.1 C</text>
+    <line x1="588" y1="72" x2="604" y2="72" stroke="#ff7f0e" stroke-width="2.5"/>
+    <text x="610" y="76" font-size="11" fill="#1a1a1a">1 C</text>
+  </g>
+  <text x="82" y="494" font-size="9" fill="#6b6b6b">数据由 digitize.py 从图片估读（非原始测量记录）</text>
+</svg>

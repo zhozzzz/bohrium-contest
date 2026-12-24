@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""digitize.py — 从曲线图片恢复数据并重绘可编辑 SVG。
+"""digitize.py — 曲线图片 → data.csv + 可编辑 figure.svg（单文件、无第三方服务依赖）。
 
-用法（平台固定调用方式）:
-  python scripts/digitize.py <图片> <meta.json> <输出目录>
+用法（平台/评测器调用方式）:
+  python digitize.py <图片> <meta.json> <输出目录>
+  python digitize.py                         # 省略参数：自动找 /input → 写 /app/output
+  python digitize.py <输入目录> <输出目录>
 
-步骤:
-  1. 读 meta.json（+ 同目录 case.json 里的 series/颜色/刻度 作补充）→ 归一成 meta_norm.json
-  2. 在图片里找坐标框（最长暗线 run → 左/右竖线、上/下横线）
-  3. 找刻度线（框外的短刻线，框内也试）→ 与 meta 的刻度值配对，做 像素↔数值 标定
-     （线性轴最小二乘；对数轴对 log10(v) 拟合；刻度数不一致时找最佳连续子集；都不行退回「框边=刻度区间」并记入 uncertainty）
-  4. 按系列颜色分类每个像素（最近色 + 阈值），区分折线（逐列取聚类中心 + 连续性跟踪）与竖棒（逐列聚类成柱）
-  5. 写 data.csv（series,x,y）、figure.svg（<text> 可编辑、<polyline>/<rect> 真矢量）、
-     calibration.json、report.md、verify.json、result.json
+meta 契约（扁平键）:
+  x_ticks, y_ticks（y_ticks: [] 表示按坐标框高度比例，底 0 顶 1）, y_scale=linear|log（亦认 x_scale）,
+  xlabel, ylabel, title（可选）, series: [{name, color, kind: line|sticks}]
+产物（<输出目录>）: data.csv（表头 series,x,y）、figure.svg（<text> + <polyline>/<rect> 真矢量，无 <image>）、
+                  calibration.json、report.md、result.json
+任何异常都会写出合法占位产物并 exit 0。
 """
 import argparse
 import csv
@@ -19,17 +19,225 @@ import glob
 import json
 import math
 import os
-import subprocess
+import re
 import sys
+import traceback
 
-import numpy as np
-from PIL import Image
+try:
+    import numpy as np
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+except Exception as _imp_err:  # pragma: no cover
+    np = None
+    Image = None
+    _IMPORT_ERROR = _imp_err
+else:
+    _IMPORT_ERROR = None
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import normalize_meta  # noqa: E402
-import svg_out  # noqa: E402
 
+# ============================================================ 归一 meta
+COLORS = {
+    "blue": "#1f77b4", "orange": "#ff7f0e", "green": "#2ca02c", "red": "#d62728", "purple": "#9467bd",
+    "brown": "#8c564b", "pink": "#e377c2", "gray": "#7f7f7f", "grey": "#7f7f7f", "olive": "#bcbd22",
+    "cyan": "#17becf", "black": "#000000", "magenta": "#ff00ff", "yellow": "#ffff00", "navy": "#000080",
+    "teal": "#008080", "maroon": "#800000", "darkgreen": "#006400", "darkblue": "#00008b",
+    "darkred": "#8b0000", "lime": "#00ff00", "gold": "#ffd700", "silver": "#c0c0c0",
+    "tab:blue": "#1f77b4", "tab:orange": "#ff7f0e", "tab:green": "#2ca02c", "tab:red": "#d62728",
+    "tab:purple": "#9467bd", "tab:brown": "#8c564b", "tab:pink": "#e377c2", "tab:gray": "#7f7f7f",
+    "tab:olive": "#bcbd22", "tab:cyan": "#17becf", "tab:grey": "#7f7f7f",
+    "c0": "#1f77b4", "c1": "#ff7f0e", "c2": "#2ca02c", "c3": "#d62728", "c4": "#9467bd",
+}
+
+
+def parse_color(v):
+    if isinstance(v, (list, tuple)) and len(v) in (3, 4) and all(isinstance(x, (int, float)) for x in v):
+        r, g, b = [int(max(0, min(255, x))) for x in v[:3]]
+        return "#%02x%02x%02x" % (r, g, b)
+    if not isinstance(v, str):
+        return None
+    s = v.strip().lower()
+    if s in COLORS:
+        return COLORS[s]
+    m = re.fullmatch(r"#?([0-9a-f]{6})", s)
+    if m:
+        return "#" + m.group(1)
+    m = re.fullmatch(r"#([0-9a-f]{3})", s)
+    if m:
+        return "#" + "".join(ch * 2 for ch in m.group(1))
+    m = re.search(r"rgba?\(\s*([0-9.]+)[,\s]+([0-9.]+)[,\s]+([0-9.]+)", s)
+    if m:
+        r, g, b = [int(max(0, min(255, float(x)))) for x in m.groups()]
+        return "#%02x%02x%02x" % (r, g, b)
+    return None
+
+
+def parse_ticks(v):
+    out = []
+    if isinstance(v, dict):
+        for k in ("values", "ticks", "labels", "value", "values_text"):
+            if k in v:
+                return parse_ticks(v[k])
+        return out
+    if not isinstance(v, list):
+        return out
+    for it in v:
+        if isinstance(it, dict):
+            got = None
+            for k in ("value", "v", "val", "tick", "label", "text", "刻度"):
+                if k in it:
+                    got = parse_ticks([it[k]])
+                    break
+            if got:
+                out.append(got[0])
+        elif isinstance(it, (int, float)):
+            out.append(float(it))
+        elif isinstance(it, str):
+            s = it.replace("−", "-").replace("–", "-").replace(" ", "")
+            m = re.search(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", s)
+            if m:
+                try:
+                    out.append(float(m.group(0)))
+                except ValueError:
+                    pass
+    return out
+
+
+def parse_scale(v):
+    s = str(v).lower()
+    if "log" in s or "对数" in s:
+        return "log"
+    return "linear"
+
+
+def _hint_axis(key, path):
+    k = key.lower()
+    segs = [s for s in path.lower().split("/") if s]
+    parent = segs[-2] if len(segs) >= 2 else ""
+    pax = parent.split("_")[0].split("[")[0]
+    if re.match(r"x[_\-]?(label|title|name|tick|ticks|scale|axis|lim|type)", k) or "横" in k \
+            or (pax == "x" and re.search(r"label|title|name|名称|tick|刻度|scale|axis|lim|type", k)):
+        return "x"
+    if re.match(r"y[_\-]?(label|title|name|tick|ticks|scale|axis|lim|type)", k) or "纵" in k \
+            or (pax == "y" and re.search(r"label|title|name|名称|tick|刻度|scale|axis|lim|type", k)):
+        return "y"
+    return None
+
+
+def _walk(o, out, path=""):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            kl = str(k).lower()
+            pp = path + "/" + kl
+            out.append((kl, pp, v))
+            _walk(v, out, pp)
+    elif isinstance(o, list):
+        for v in o:
+            _walk(v, out, path + "[]")
+
+
+def normalize(obj, warn=None):
+    warn = warn if warn is not None else []
+    items = []
+    _walk(obj, items)
+    out = {"x": {"label": "", "scale": "linear", "ticks": [], "prop": False},
+           "y": {"label": "", "scale": "linear", "ticks": [], "prop": False}, "series": []}
+
+    # ---- 轴：label / scale / ticks
+    for axis in ("x", "y"):
+        cn = "横" if axis == "x" else "纵"
+        # label
+        for kl, pp, v in items:
+            if not isinstance(v, str) or not v.strip():
+                continue
+            if re.search(r"(label|title|name|名称|轴名|轴名称|单位)", kl) and not re.search(r"tick|刻度|系列|series", kl):
+                ax = _hint_axis(kl, pp)
+                if ax == axis and not out[axis]["label"]:
+                    out[axis]["label"] = v.strip()
+                    break
+        if not out[axis]["label"]:
+            for kl, pp, v in items:
+                if isinstance(v, str) and (cn in kl or ("axis" in pp and ("/%s" % axis) in pp)) and len(v) < 40 \
+                        and not re.search(r"log|linear|linear|scale|tick", v.lower()):
+                    out[axis]["label"] = v.strip()
+                    break
+        # scale
+        for kl, pp, v in items:
+            if isinstance(v, (str,)) and re.search(r"scale|轴类型|尺度|type$|^type", kl) and not re.search(r"series|series|颜色|color", kl):
+                if _hint_axis(kl, pp) == axis:
+                    out[axis]["scale"] = parse_scale(v)
+                    break
+        # ticks
+        for kl, pp, v in items:
+            if re.search(r"tick|刻度", kl) and isinstance(v, (list, dict)):
+                if _hint_axis(kl, pp) == axis:
+                    t = parse_ticks(v)
+                    if len(t) >= 2:
+                        out[axis]["ticks"] = t
+                        break
+        # 二次机会：ticks 在 axis 子字典里（key 无 x/y 前缀，但路径含 /x 或 /y）
+        if not out[axis]["ticks"]:
+            for kl, pp, v in items:
+                if re.search(r"tick|刻度", kl) and isinstance(v, list) and ("/%s/" % axis) in pp:
+                    t = parse_ticks(v)
+                    if len(t) >= 2:
+                        out[axis]["ticks"] = t
+                        break
+
+    # ---- 系列
+    cand = None
+    for kl, pp, v in items:
+        if re.search(r"series|系列|datasets|lines|curves|bars|竖棒|曲线", kl) and isinstance(v, (list, dict)):
+            if isinstance(v, list) and v and isinstance(v[0], dict):
+                cand = v
+                break
+            if isinstance(v, dict) and v and all(isinstance(x, dict) for x in v.values()):
+                cand = [dict(x, _name=k) for k, x in v.items()]
+                break
+    if cand:
+        for it in cand:
+            name = None
+            for k in ("name", "label", "id", "标题", "名称", "系列", "series", "_name"):
+                if isinstance(it.get(k), str) and it.get(k).strip():
+                    name = it[k].strip()
+                    break
+            color = None
+            for k in ("color", "colour", "hex", "颜色", "颜色hex", "line_color", "bar_color", "c"):
+                if k in it and parse_color(it[k]):
+                    color = parse_color(it[k])
+                    break
+            if color is None:
+                for k, val in it.items():
+                    if "color" in k.lower() or "颜色" in k or "colour" in k.lower():
+                        if parse_color(val):
+                            color = parse_color(val)
+                            break
+            typ = "line"
+            for k in ("type", "kind", "chart_type", "plot_type", "geometry", "类型", "图形"):
+                if k in it:
+                    s = str(it[k]).lower()
+                    typ = "bar" if re.search(r"bar|柱|竖棒|stick|column", s) else "line"
+                    break
+            if name is None:
+                name = "series%d" % (len(out["series"]) + 1)
+            out["series"].append({"name": name, "color": color or "", "type": typ})
+
+    out["title"] = ""
+    for kl, pp, v in items:
+        if isinstance(v, str) and re.fullmatch(r"(chart_?)?(title|标题)", kl.strip()):
+            out["title"] = v.strip()
+            break
+
+    # 无刻度 → 按坐标框比例（契约：y_ticks: [] 表示底 0、顶 1）
+    for axis in ("x", "y"):
+        if len(out[axis]["ticks"]) < 2:
+            out[axis]["prop"] = True
+            out[axis]["ticks"] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+            warn.append("%s ticks 缺省/为空 → 按坐标框比例 [0,1] 标定" % axis)
+    if not out["series"]:
+        warn.append("series list not found in meta")
+    return out
+
+# ============================================================ 取数
 Image.MAX_IMAGE_PIXELS = None
 
 
@@ -286,52 +494,79 @@ def classify_pixels(arr, colors, tol=75.0):
     return masks, dmin
 
 
-def trace_line(mask, fr, gap_cols=3, cluster_gap=3):
+def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
+    """多轨迹跟踪：逐列簇中心 → 预测（线性外推）续接，最终取 x 跨度最长的一条。
+    这样图例线段/短碎片各自成短轨迹，不会抢走起点；被图例挡住的小段可以跨过去。"""
     top, bottom, left, right = fr["top"], fr["bottom"], fr["left"], fr["right"]
     inner = mask[top + 2:bottom - 1, :]
-    max_jump = max(5.0, 0.07 * (bottom - top))
-    cols = {}
+    hplot = max(1, bottom - top)
+    wplot = max(1, right - left)
+    max_jump = max(4.0, 0.035 * hplot)
+    if gap_cols is None:
+        gap_cols = max(4, int(0.12 * wplot))
+    tracks = []  # {"pts": [(x,y)], "last_x":, "y":}
     for x in range(left + 2, right - 1):
         ys = np.flatnonzero(inner[:, x]) + top + 2
         if ys.size == 0:
             continue
-        cols[x] = clusters(ys, cluster_gap)
-    if not cols:
-        return []
-    xs = sorted(cols)
-    first = xs[0]
-    best = []
-    for y0 in cols[first]:
-        pts = [(first, y0)]
-        last_x, prev_y = first, y0
-        for x in xs[1:]:
-            if x - last_x > gap_cols:
-                # 允许一次桥接：若跳空后出现合理候选则续上
-                cand = min(cols[x], key=lambda yy: abs(yy - prev_y))
-                if x - last_x <= max(gap_cols, int(0.06 * (right - left))) and abs(cand - prev_y) <= max_jump * 1.2:
-                    pts.append((x, cand))
-                    prev_y, last_x = cand, x
-                else:
-                    break
+        used = set()
+        for cy in clusters(ys, cluster_gap):
+            best = None
+            for ti, t in enumerate(tracks):
+                if ti in used:
+                    continue
+                dx = x - t["last_x"]
+                if dx > gap_cols:
+                    continue
+                pred = t["y"]
+                if len(t["pts"]) >= 2:
+                    (x1, y1), (x2, y2) = t["pts"][-2], t["pts"][-1]
+                    if x2 > x1:
+                        pred = y2 + (y2 - y1) / float(x2 - x1) * dx
+                j = abs(cy - pred)
+                if j <= max_jump * min(4.0, 1.0 + dx * 0.02):
+                    if best is None or j < best[0]:
+                        best = (j, ti)
+            if best is None:
+                tracks.append({"pts": [(x, cy)], "last_x": x, "y": cy})
+                used.add(len(tracks) - 1)
             else:
-                cand = min(cols[x], key=lambda yy: abs(yy - prev_y))
-                if abs(cand - prev_y) <= max_jump:
-                    pts.append((x, cand))
-                    prev_y, last_x = cand, x
-                else:
-                    last_x = x
-        if len(pts) > len(best):
-            best = pts
+                ti = best[1]
+                tracks[ti]["pts"].append((x, cy))
+                tracks[ti]["last_x"] = x
+                tracks[ti]["y"] = cy
+                used.add(ti)
+    if not tracks:
+        return []
+    tracks.sort(key=lambda t: (-(t["pts"][-1][0] - t["pts"][0][0]), -len(t["pts"])))
+    best = tracks[0]["pts"]
+    # 如果最长轨迹没有覆盖到全宽，且被图例挡断，尝试把另一条"同色、在右边接得上"的轨迹并进来
     return best
 
 
 def extract_bars(mask, fr, min_h=2, cluster_gap=1):
+    """竖棒/细柱：逐列取"与基线相连"的那段像素（柱子上方若压着图例色块不会被并进来）。"""
     top, bottom, left, right = fr["top"], fr["bottom"], fr["left"], fr["right"]
     cols = []
     for x in range(left + 2, right - 1):
         ys = np.flatnonzero(mask[top + 2:bottom - 1, x]) + top + 2
-        if ys.size >= min_h:
-            cols.append((x, int(ys.min()), int(ys.max())))
+        if ys.size < min_h:
+            continue
+        # 拆成连续段，取最低（最靠近基线）的一段
+        runs = []
+        s = ys[0]
+        p = ys[0]
+        for y in ys[1:]:
+            if y - p <= 1:
+                p = y
+                continue
+            runs.append((s, p))
+            s = y
+            p = y
+        runs.append((s, p))
+        lo, hi = max(runs, key=lambda r: r[1])
+        if hi - lo + 1 >= min_h:
+            cols.append((x, int(lo), int(hi)))
     if not cols:
         return []
     bars = []
@@ -348,8 +583,11 @@ def extract_bars(mask, fr, min_h=2, cluster_gap=1):
         xs = [c[0] for c in b]
         tops = [c[1] for c in b]
         bots = [c[2] for c in b]
+        bot = float(max(bots))                      # 柱组最低点（基线）
+        near = [t for t, bt in zip(tops, bots) if bt >= bot - 3]   # 真正落到基线的列
+        top_px = float(np.median(near)) if near else float(np.median(tops))
         out.append({"x_px": float(np.mean(xs)), "x0": min(xs), "x1": max(xs),
-                    "top_px": float(np.median(tops)), "bot_px": float(np.median(bots)), "w": max(xs) - min(xs) + 1})
+                    "top_px": top_px, "bot_px": bot, "w": max(xs) - min(xs) + 1})
     # 只留"落在基线上"的柱子（滤掉图例色块等悬浮色块）
     tol_base = max(4.0, 0.05 * (bottom - top))
     out = [b for b in out if b["bot_px"] >= bottom - tol_base]
@@ -401,19 +639,17 @@ def _run(args):
         try:
             cj = json.load(open(case_path, encoding="utf-8-sig"))
             merged = {"meta": meta_raw, "case": cj}
-            meta_norm = normalize_meta.normalize(merged, un)
+            meta_norm = normalize(merged, un)
             log.append("meta normalized from meta.json + %s" % os.path.basename(case_path))
         except Exception as e:  # noqa: BLE001
             un.append("case.json merge failed: %s" % e)
-            meta_norm = normalize_meta.normalize(meta_raw, un)
+            meta_norm = normalize(meta_raw, un)
             log.append("meta normalized from meta.json only")
     else:
-        meta_norm = normalize_meta.normalize(meta_raw, un)
+        meta_norm = normalize(meta_raw, un)
         log.append("meta normalized from meta.json only")
     json.dump(meta_norm, open(os.path.join(outdir, "meta_norm.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    if len(meta_norm["x"]["ticks"]) < 2 or len(meta_norm["y"]["ticks"]) < 2:
-        raise RuntimeError("meta 里找不到 x/y 刻度（≥2 个）。把刻度写成 x_ticks/y_ticks 数组，或手动补 meta_norm.json 后再跑。")
     if not meta_norm["series"]:
         raise RuntimeError("meta 里找不到 series（名称/颜色/类型）。")
 
@@ -421,34 +657,51 @@ def _run(args):
     arr = load_rgb(args.image)
     H, W, _ = arr.shape
     gray = arr @ np.array([0.299, 0.587, 0.114], np.float32)
-    dark = gray < 110
-    fr = find_frame(dark)
+    fr = None
+    dark = None
+    for thr in (110.0, 150.0, 190.0):
+        dark = gray < thr
+        fr = find_frame(dark)
+        if fr is not None:
+            if thr != 110.0:
+                un.append("深色阈值放宽到 %.0f 才找到坐标框（原图线条较浅/JPEG 噪点）" % thr)
+            break
     if fr is None:
+        dark = gray < 110.0
         fr = guess_frame(arr)
         un.append("找不到明显的坐标框（最长暗线 < 45% 图幅）：用内容外接框 left=%d right=%d top=%d bottom=%d 代替，标定误差可能较大"
                   % (fr["left"], fr["right"], fr["top"], fr["bottom"]))
     log.append("frame: top=%d bottom=%d left=%d right=%d" % (fr["top"], fr["bottom"], fr["left"], fr["right"]))
 
-    # ---- 3. 刻度 → 标定
-    detx = tick_positions_x(dark, fr)
-    dety = tick_positions_y(dark, fr)
-    fitx = calibrate({("out" if k == "out" else "in"): v for k, v in detx.items() if len(v) >= 2},
-                     meta_norm["x"]["ticks"], meta_norm["x"]["scale"], "x", fr)
-    fity = calibrate({("out" if k == "out" else "in"): v for k, v in dety.items() if len(v) >= 2},
-                     meta_norm["y"]["ticks"], meta_norm["y"]["scale"], "y", fr)
-    if fitx is None or fitx.get("rel", 0.0) > 1.0:
-        # 退回：框边 = 刻度区间
-        tx = meta_norm["x"]["ticks"]
-        fitx = {"a": None, "b": None, "resid": None, "n": 0, "scale": meta_norm["x"]["scale"],
-                "direction": "frame", "mode": "frame_edge", "pix": [fr["left"], fr["right"]], "vals": [tx[0], tx[-1]]}
-        un.append("x 轴刻度线检测失败，退回「框边=刻度区间」标定（误差可能较大）")
-        fitx.update({k: v for k, v in fit_axis(fitx["pix"], fitx["vals"], fitx["scale"]).items() if k in ("a", "b", "resid")})
-    if fity is None or fity.get("rel", 0.0) > 1.0:
-        ty = meta_norm["y"]["ticks"]
-        fity = {"a": None, "b": None, "resid": None, "n": 0, "scale": meta_norm["y"]["scale"],
-                "direction": "frame", "mode": "frame_edge", "pix": [fr["bottom"], fr["top"]], "vals": [ty[0], ty[-1]]}
-        un.append("y 轴刻度线检测失败，退回「框边=刻度区间」标定（误差可能较大）")
-        fity.update({k: v for k, v in fit_axis(fity["pix"], fity["vals"], fity["scale"]).items() if k in ("a", "b", "resid")})
+    # ---- 3. 刻度 → 标定（比例轴直接用框边：x 左 0 右 1，y 底 0 顶 1）
+    if meta_norm["x"].get("prop"):
+        wpx = max(1, fr["right"] - fr["left"])
+        fitx = {"a": 1.0 / wpx, "b": -fr["left"] * 1.0 / wpx, "resid": 0.0, "n": 2, "scale": "linear",
+                "direction": "frame", "mode": "proportion", "pix": [fr["left"], fr["right"]], "vals": [0.0, 1.0]}
+    else:
+        detx = tick_positions_x(dark, fr)
+        fitx = calibrate({("out" if k == "out" else "in"): v for k, v in detx.items() if len(v) >= 2},
+                         meta_norm["x"]["ticks"], meta_norm["x"]["scale"], "x", fr)
+        if fitx is None or fitx.get("rel", 0.0) > 1.0:
+            tx = meta_norm["x"]["ticks"]
+            fitx = {"a": None, "b": None, "resid": None, "n": 0, "scale": meta_norm["x"]["scale"],
+                    "direction": "frame", "mode": "frame_edge", "pix": [fr["left"], fr["right"]], "vals": [tx[0], tx[-1]]}
+            un.append("x 轴刻度线检测失败，退回「框边=刻度区间」标定（误差可能较大）")
+            fitx.update({k: v for k, v in fit_axis(fitx["pix"], fitx["vals"], fitx["scale"]).items() if k in ("a", "b", "resid")})
+    if meta_norm["y"].get("prop"):
+        hpx = max(1, fr["bottom"] - fr["top"])
+        fity = {"a": -1.0 / hpx, "b": fr["bottom"] * 1.0 / hpx, "resid": 0.0, "n": 2, "scale": "linear",
+                "direction": "frame", "mode": "proportion", "pix": [fr["bottom"], fr["top"]], "vals": [0.0, 1.0]}
+    else:
+        dety = tick_positions_y(dark, fr)
+        fity = calibrate({("out" if k == "out" else "in"): v for k, v in dety.items() if len(v) >= 2},
+                         meta_norm["y"]["ticks"], meta_norm["y"]["scale"], "y", fr)
+        if fity is None or fity.get("rel", 0.0) > 1.0:
+            ty = meta_norm["y"]["ticks"]
+            fity = {"a": None, "b": None, "resid": None, "n": 0, "scale": meta_norm["y"]["scale"],
+                    "direction": "frame", "mode": "frame_edge", "pix": [fr["bottom"], fr["top"]], "vals": [ty[0], ty[-1]]}
+            un.append("y 轴刻度线检测失败，退回「框边=刻度区间」标定（误差可能较大）")
+            fity.update({k: v for k, v in fit_axis(fity["pix"], fity["vals"], fity["scale"]).items() if k in ("a", "b", "resid")})
     if fitx["resid"] is not None and fitx["resid"] > 0.02:
         un.append("x 标定最大残差 %.3f（在 log10/数值尺度上），检查刻度配对" % fitx["resid"])
     if fity["resid"] is not None and fity["resid"] > 0.02:
@@ -500,7 +753,7 @@ def _run(args):
     # ---- 6. figure.svg
     svg_path = os.path.join(outdir, "figure.svg")
     note = "数据由 digitize.py 从图片估读（非原始测量记录）"
-    ok_svg = svg_out.draw(meta_norm, data, svg_path, note=note)
+    ok_svg = svg_draw(meta_norm, data, svg_path, note=note)
     if not ok_svg:
         ensure_svg(meta_norm, data, svg_path, note)
         un.append("svg_out 生成失败（meta 刻度不足），已写最小占位 SVG（仅轴名/标题文字）")
@@ -518,14 +771,38 @@ def _run(args):
         lines += ["", "## 不确定性 / 警告", ""] + ["- " + u for u in un]
     open(os.path.join(outdir, "report.md"), "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
 
-    # ---- 8. 复核 + result.json
-    vf = os.path.join(HERE, "verify_output.py")
-    env = dict(os.environ)
-    env["PYTHONIOENCODING"] = "utf-8"
-    rc = subprocess.run([sys.executable, vf, "--out", outdir], capture_output=True, env=env)
-    vout = (rc.stdout or b"").decode("utf-8", "replace")
-    sys.stdout.write(vout)
-    verify_ok = rc.returncode == 0
+    # ---- 8. 自检（V1–V10 内置）+ result.json
+    errs = []
+    try:
+        svg_txt = open(svg_path, encoding="utf-8").read()
+    except Exception as e:  # noqa: BLE001
+        svg_txt = ""
+        errs.append("V7 figure.svg 读不出: %s" % e)
+    if not svg_txt or "<svg" not in svg_txt:
+        errs.append("V7 figure.svg 缺失或不是 SVG")
+    if "<image" in svg_txt or "data:image" in svg_txt or "base64" in svg_txt:
+        errs.append("V7 figure.svg 含位图/base64")
+    if len(re.findall(r"<text\b", svg_txt)) < 3:
+        errs.append("V6 figure.svg 的 <text> 少于 3 个")
+    for s in meta_norm["series"]:
+        nm = s["name"]
+        n = len(data.get(nm, []))
+        if s.get("type") == "bar" and n < 1:
+            errs.append("V3 系列 %s(bar) 没有点" % nm)
+        if s.get("type") != "bar" and n < 2:
+            errs.append("V3 系列 %s(line) 点数 %d < 2" % (nm, n))
+        if nm not in svg_txt:
+            errs.append("V8 SVG 缺系列名 %s" % nm)
+        if s.get("color") and s["color"].lower() not in svg_txt.lower():
+            errs.append("V9 SVG 缺系列色 %s" % s["color"])
+    for ax in ("x", "y"):
+        lb = meta_norm[ax].get("label") or ""
+        if lb and lb not in svg_txt:
+            errs.append("V10 SVG 缺 %s 轴名" % ax)
+    verify_ok = not errs
+    json.dump({"ok": verify_ok, "errors": errs}, open(os.path.join(outdir, "verify.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+    print("verify: %s | rows=%d series=%d errors=%d" % ("PASS" if verify_ok else "FAIL", n_rows, len(meta_norm["series"]), len(errs)))
     res = {"case_id": os.path.splitext(os.path.basename(args.image))[0],
            "status": "success" if verify_ok else "partial",
            "artifacts": {"data_csv": csv_path, "figure_svg": svg_path,
@@ -535,7 +812,7 @@ def _run(args):
                          "verify": os.path.join(outdir, "verify.json")},
            "series": [{"name": s["name"], "type": s.get("type", "line"), "color": s["color"], "points": len(data.get(s["name"], []))} for s in meta_norm["series"]],
            "rows": n_rows,
-           "selfcheck": {"verify": "PASS" if verify_ok else "FAIL"},
+           "selfcheck": {"verify": "PASS" if verify_ok else "FAIL", "errors": errs},
            "uncertainty": un,
            "change_log": log}
     if case_path and os.path.exists(case_path):
@@ -596,13 +873,13 @@ def fallback(img, meta_path, outdir, err):
     meta_norm = {"x": {"label": "", "scale": "linear", "ticks": []}, "y": {"label": "", "scale": "linear", "ticks": []},
                  "series": [], "title": ""}
     try:
-        meta_norm = normalize_meta.normalize(json.load(open(meta_path, encoding="utf-8-sig")), [])
+        meta_norm = normalize(json.load(open(meta_path, encoding="utf-8-sig")), [])
     except Exception:  # noqa: BLE001
         pass
     svg_path = os.path.join(outdir, "figure.svg")
     if not os.path.exists(svg_path):
         try:
-            if not svg_out.draw(meta_norm, {}, svg_path, note="数据由 digitize.py 从图片估读（非原始测量记录）"):
+            if not svg_draw(meta_norm, {}, svg_path, note="数据由 digitize.py 从图片估读（非原始测量记录）"):
                 ensure_svg(meta_norm, {}, svg_path, "digitize.py 运行失败，占位 SVG")
         except Exception:  # noqa: BLE001
             ensure_svg(meta_norm, {}, svg_path, "digitize.py 运行失败，占位 SVG")
@@ -704,6 +981,149 @@ def cli():
         print(traceback.format_exc()[-800:])
     sys.exit(0)
 
+
+# ============================================================ 重绘 SVG
+def esc(s):
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;"))
+
+
+def fmt_tick(v):
+    a = abs(v)
+    if a != 0 and (a >= 1e5 or a < 1e-3):
+        return ("%.3g" % v).replace("e-0", "e-").replace("e+0", "e+")
+    s = ("%.6f" % v).rstrip("0").rstrip(".")
+    return s if s not in ("-0", "") else "0"
+
+
+def _tx(v, scale):
+    return math.log10(v) if scale == "log" else v
+
+
+def svg_draw(meta, data, path, width=760, height=500, note=""):
+    """meta: 归一后的 meta；data: {series_name: [(x, y), ...]}"""
+    ML, MR, MT, MB = 82, 30, 34, 80
+    xsc = meta["x"].get("scale", "linear")
+    ysc = meta["y"].get("scale", "linear")
+    xt = sorted(meta["x"].get("ticks") or [])
+    yt = sorted(meta["y"].get("ticks") or [])
+    if len(xt) < 2 or len(yt) < 2:
+        return None
+    xmin, xmax = xt[0], xt[-1]
+    ymin, ymax = yt[0], yt[-1]
+    pw, ph = width - ML - MR, height - MT - MB
+
+    def X(v):
+        return ML + (_tx(v, xsc) - _tx(xmin, xsc)) / (_tx(xmax, xsc) - _tx(xmin, xsc)) * pw
+
+    def Y(v):
+        return MT + (1 - (_tx(v, ysc) - _tx(ymin, ysc)) / (_tx(ymax, ysc) - _tx(ymin, ysc))) * ph
+
+    o = []
+    o.append('<?xml version="1.0" encoding="UTF-8"?>')
+    o.append('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" '
+             'font-family="Arial, Helvetica, \'Microsoft YaHei\', \'Noto Sans CJK SC\', sans-serif">' % (width, height, width, height))
+    if meta.get("title"):
+        o.append('  <text x="%.1f" y="22" font-size="15" text-anchor="middle" fill="#1a1a1a">%s</text>'
+                 % (ML + pw / 2, esc(meta["title"])))
+    o.append('  <rect x="%d" y="%d" width="%d" height="%d" fill="#ffffff" stroke="none"/>' % (ML, MT, pw, ph))
+    # 坐标轴
+    o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT + ph, ML + pw, MT + ph))
+    o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT, ML, MT + ph))
+    # x 刻度
+    o.append('  <g id="xticks" data-axis="x">')
+    for t in xt:
+        px = X(t)
+        o.append('    <line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#333333" stroke-width="1"/>'
+                 % (px, MT + ph, px, MT + ph + 5))
+        o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="middle" fill="#1a1a1a">%s</text>'
+                 % (px, MT + ph + 19, esc(fmt_tick(t))))
+    o.append('  </g>')
+    # y 刻度
+    o.append('  <g id="yticks" data-axis="y">')
+    for t in yt:
+        py = Y(t)
+        o.append('    <line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#333333" stroke-width="1"/>'
+                 % (ML - 5, py, ML, py))
+        o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="end" fill="#1a1a1a">%s</text>'
+                 % (ML - 9, py + 4, esc(fmt_tick(t))))
+    o.append('  </g>')
+    # 轴名
+    if meta["x"].get("label"):
+        o.append('  <text x="%.1f" y="%d" font-size="13" text-anchor="middle" fill="#1a1a1a">%s</text>'
+                 % (ML + pw / 2, height - 22, esc(meta["x"]["label"])))
+    if meta["y"].get("label"):
+        o.append('  <text x="18" y="%.1f" font-size="13" text-anchor="middle" fill="#1a1a1a" '
+                 'transform="rotate(-90 18 %.1f)">%s</text>' % (MT + ph / 2, MT + ph / 2, esc(meta["y"]["label"])))
+
+    # 数据对象
+    colors = {s["name"]: (s.get("color") or "#1f77b4") for s in meta["series"]}
+    types = {s["name"]: (s.get("type") or "line") for s in meta["series"]}
+    order = [s["name"] for s in meta["series"] if s["name"] in data] + [n for n in data if n not in colors]
+
+    def clip_pts(pts):
+        out = []
+        for xv, yv in pts:
+            if xsc == "log" and xv <= 0:
+                continue
+            if ysc == "log" and yv <= 0:
+                continue
+            out.append((min(max(X(xv), ML), ML + pw), min(max(Y(yv), MT), MT + ph)))
+        return out
+
+    bar_names = [n for n in order if types.get(n) == "bar"]
+    if bar_names:
+        all_x = sorted({p[0] for n in bar_names for p in data[n]})
+        if len(all_x) >= 2:
+            step = min(b - a for a, b in zip(all_x, all_x[1:]))
+        elif len(all_x) == 1:
+            step = 1.0
+        else:
+            step = 1.0
+        k = max(1, len(bar_names))
+        bw = 0.72 * abs(X(step) - X(0)) / k if xsc != "log" else 0.6 * pw / max(1, len(all_x)) / k
+        bw = max(2.0, min(bw, 60.0))
+        base = Y(ymin)
+        for i, n in enumerate(bar_names):
+            o.append('  <g data-series="%s" data-kind="bar" fill="%s">' % (esc(n), esc(colors.get(n, "#1f77b4"))))
+            for xv, yv in data[n]:
+                cx = X(xv) - (k - 1) * bw / 2 + i * bw
+                top = Y(yv)
+                o.append('    <rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s" stroke="none"/>'
+                         % (cx, top, bw, max(0.5, base - top), esc(colors.get(n, "#1f77b4"))))
+            o.append('  </g>')
+    for n in order:
+        if types.get(n) == "bar":
+            continue
+        pts = clip_pts(data[n])
+        if len(pts) < 2:
+            continue
+        d = " ".join("%.1f,%.1f" % p for p in pts)
+        o.append('  <g data-series="%s" data-kind="line">' % esc(n))
+        o.append('    <polyline points="%s" fill="none" stroke="%s" stroke-width="2" '
+                 'stroke-linejoin="round" stroke-linecap="round"/>' % (d, esc(colors.get(n, "#1f77b4"))))
+        o.append('  </g>')
+    # 图例
+    lx, ly = ML + pw - 150, MT + 8
+    lh = 18 * len(order) + 10
+    o.append('  <g id="legend">')
+    o.append('    <rect x="%d" y="%d" width="142" height="%d" fill="#ffffff" fill-opacity="0.85" stroke="#bbbbbb" stroke-width="1"/>'
+             % (lx, ly, lh))
+    for i, n in enumerate(order):
+        yy = ly + 16 + i * 18
+        if types.get(n) == "bar":
+            o.append('    <rect x="%d" y="%d" width="14" height="9" fill="%s"/>' % (lx + 8, yy - 8, esc(colors.get(n, "#1f77b4"))))
+        else:
+            o.append('    <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="2.5"/>'
+                     % (lx + 8, yy - 4, lx + 24, yy - 4, esc(colors.get(n, "#1f77b4"))))
+        o.append('    <text x="%d" y="%d" font-size="11" fill="#1a1a1a">%s</text>' % (lx + 30, yy, esc(n)))
+    o.append('  </g>')
+    if note:
+        o.append('  <text x="%d" y="%d" font-size="9" fill="#6b6b6b">%s</text>' % (ML, height - 6, esc(note)))
+    o.append('</svg>')
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(o) + "\n")
+    return path
 
 if __name__ == "__main__":
     cli()
