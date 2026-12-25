@@ -302,14 +302,39 @@ def case_queries(case):
 
 
 # ------------------------------------------------------------------ 画像
-def infer_types(fields, rows):
+_GROUP_NAME_RE = re.compile(
+    r"(^|[\s_\-\.])(class|cls|label|labels|species|variety|category|categories|cat|group|groups|cluster|grade|level|treatment|cohort)"
+    r"($|[\s_\-\.0-9])|类别|分类|分组|组别|品种|类别编码|标签", re.I)
+
+
+def _is_int_coded(vals):
+    """近整数、不同取值 2–12 个、且取值不是 0..n 连续整数时视为“整数编码类别”。"""
+    nums = [to_float(v) for v in vals]
+    nums = [x for x in nums if x is not None]
+    if len(nums) < max(3, 0.5 * len(vals)):
+        return False
+    if any(abs(x - round(x)) > 1e-9 for x in nums[:500]):
+        return False
+    uniq = sorted(set(int(round(x)) for x in nums))
+    return 2 <= len(uniq) <= 12
+
+
+def infer_types(fields, rows, force_group=None):
+    """每列类型。整数编码的类别列（列名含 class/label/species/类别/分组…，或 force_group 指定）判 categorical，不当连续数值。"""
+    fg = set(x.strip() for x in (force_group or []) if x)
     types = {}
     for f in fields:
         vals = [r.get(f) for r in rows if not is_missing(r.get(f))]
         sample = vals[:500]
         nums = sum(1 for v in sample if to_float(v) is not None)
+        if f in fg:
+            types[f] = "categorical"
+            continue
         if sample and nums >= 0.9 * len(sample):
-            types[f] = "numeric"
+            if _GROUP_NAME_RE.search(f) and _is_int_coded(vals):
+                types[f] = "categorical"   # 例：Wine 的 class=1/2/3、Iris 的 species 编码 0/1/2
+            else:
+                types[f] = "numeric"
         else:
             uniq = len(set(str(v).strip() for v in vals))
             types[f] = "categorical" if (uniq <= 20 and uniq < max(2, 0.5 * len(vals))) else "text"
@@ -646,6 +671,135 @@ def welch(x, y):
     return {"t": t, "df": df, "p": t_sf2(t, df), "diff": m1 - m2, "cohen_d": d}
 
 
+def holm(pvals):
+    """Holm–Bonferroni 逐步校正：返回与输入等长的校正后 p 列表（None 保持 None）。"""
+    idx = [(i, p) for i, p in enumerate(pvals) if p is not None]
+    out = [None] * len(pvals)
+    m = len(idx)
+    if not m:
+        return out
+    idx.sort(key=lambda z: z[1])
+    run = 0.0
+    for k, (i, p) in enumerate(idx):
+        adj = min(1.0, (m - k) * p)
+        run = max(run, adj)
+        out[i] = run
+    return out
+
+
+def run_queries(db_path, queries, outdir, max_head=8):
+    """在 SQLite 库上执行分析者写的查询 {qid: SQL}，每条结果写 <outdir>/query_results/<qid>.csv。"""
+    res = {}
+    qdir = os.path.join(outdir, "query_results")
+    try:
+        os.makedirs(qdir, exist_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    con = None
+    try:
+        con = sqlite3.connect(db_path)
+    except Exception as e:  # noqa: BLE001
+        for k, sql in queries.items():
+            res[str(k)] = {"sql": sql, "ok": False, "error": "无法打开数据库 %s：%s" % (os.path.basename(db_path), e), "rows": [], "columns": []}
+        return res
+    for qid, sql in queries.items():
+        qid = str(qid)
+        rec = {"sql": sql, "ok": False, "columns": [], "rows": [], "n_rows": 0, "head": [], "file": None, "db": os.path.basename(db_path)}
+        try:
+            cur = con.execute(sql)
+            cols = [d[0] for d in (cur.description or [])]
+            rows = [list(r) for r in cur.fetchall()]
+            rec.update({"ok": True, "columns": cols, "n_rows": len(rows), "head": rows[:max_head]})
+            safe = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", qid) or "q"
+            fp = os.path.join(qdir, safe + ".csv")
+            with open(fp, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(cols)
+                for r in rows:
+                    w.writerow(r)
+            rec["file"] = fp
+            # 数值列摘要（均值/最小/最大），便于报告直接引用
+            summ = {}
+            for j, c in enumerate(cols):
+                vals = [to_float(r[j]) for r in rows if j < len(r)]
+                vals = [v for v in vals if v is not None]
+                if vals:
+                    summ[c] = {"n": len(vals), "mean": sum(vals) / len(vals), "min": min(vals), "max": max(vals)}
+            rec["column_summary"] = summ
+            rec["rows"] = rows[:50]
+        except Exception as e:  # noqa: BLE001
+            rec["error"] = "%s: %s" % (type(e).__name__, e)
+        res[qid] = rec
+    try:
+        con.close()
+    except Exception:  # noqa: BLE001
+        pass
+    return res
+
+
+def complete_case_sensitivity(fields, rows_raw, types, stats):
+    """缺失填补的敏感性对照：未填补的完整案例子集 vs 填补后（相关与回归系数）。无缺失列返回 None。"""
+    miss_cols = []
+    for f in fields:
+        if types.get(f) == "numeric":
+            if any(is_missing(r.get(f)) for r in rows_raw):
+                miss_cols.append(f)
+    if not miss_cols:
+        return None
+    sub = []
+    for r in rows_raw:
+        if any(is_missing(r.get(c)) for c in miss_cols):
+            continue
+        rr, ok = {}, True
+        for f in fields:
+            v = r.get(f)
+            if types.get(f) == "numeric":
+                fv = to_float(v)
+                if fv is None:
+                    ok = False
+                    break
+                rr[f] = fv
+            else:
+                rr[f] = v
+        if ok:
+            sub.append(rr)
+    out = {"missing_columns": miss_cols, "n_complete": len(sub), "n_total": len(rows_raw),
+           "correlations": [], "regression": None, "material_change": []}
+    for c in (stats.get("correlations") or [])[:12]:
+        xs, ys = [], []
+        for r in sub:
+            x, y = r.get(c["x"]), r.get(c["y"])
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                xs.append(x); ys.append(y)
+        pr = pearson(xs, ys)
+        if not pr:
+            continue
+        out["correlations"].append({"x": c["x"], "y": c["y"], "r_imputed": c["pearson"], "r_complete": pr["r"], "n_complete": pr["n"]})
+        d = abs(pr["r"] - c["pearson"])
+        flip = (pr["r"] * c["pearson"] < 0)
+        if flip or d > 0.05:
+            out["material_change"].append("相关 %s~%s：填补后 r=%s（n=%d） vs 完整案例 r=%s（n=%d）%s" % (
+                c["x"], c["y"], fmt(c["pearson"]), c["n"], fmt(pr["r"]), pr["n"], "，方向相反" if flip else ""))
+    reg = stats.get("regression")
+    if reg and "coef" in reg:
+        y = reg["y"]
+        preds = reg["names"][1:]
+        rows_ok = [r for r in sub if isinstance(r.get(y), (int, float)) and all(isinstance(r.get(p), (int, float)) for p in preds)]
+        if len(rows_ok) > len(preds) + 2:
+            res = _ols_safe([float(r[y]) for r in rows_ok], [[float(r[p]) for r in rows_ok] for p in preds], preds)
+            if res and "coef" in res:
+                coef_c = dict(zip(res["names"], res["coef"]))
+                pairs = []
+                for nm, co in zip(reg["names"], reg["coef"]):
+                    cc = coef_c.get(nm)
+                    pairs.append({"term": nm, "coef_imputed": co, "coef_complete": cc, "n_complete": res["n"]})
+                    if cc is not None and co not in (0, None) and (co * cc < 0 or abs(cc - co) > 0.25 * abs(co)):
+                        out["material_change"].append("回归系数 %s：填补后 %s vs 完整案例 %s（n %d → %d）" % (nm, fmt(co), fmt(cc), reg["n"], res["n"]))
+                out["regression"] = {"y": y, "terms": pairs, "r2_imputed": reg["r2"], "r2_complete": res["r2"],
+                                     "n_imputed": reg["n"], "n_complete": res["n"]}
+    return out
+
+
 def analyze(fields, data, types, targets=None, max_groups=60):
     """描述统计 + 相关 + 分组比较 + OLS。targets: case 指定的因变量列名（可空）。"""
     numeric = [f for f in fields if types.get(f) == "numeric"]
@@ -701,15 +855,30 @@ def analyze(fields, data, types, targets=None, max_groups=60):
                     rec["welch_t"], rec["welch_df"], rec["welch_p"] = wt["t"], wt["df"], wt["p"]
                     rec["cohen_d"] = wt["cohen_d"]
             out["groups"].append(rec)
+    # 方差齐性粗检：组间标准差最大/最小比
+    for g in out["groups"]:
+        sds = [d["sd"] for d in g["group_stats"] if d.get("sd")]
+        if len(sds) >= 2:
+            ratio = max(sds) / max(1e-12, min(sds))
+            g["sd_ratio"] = ratio
+            g["homogeneity"] = ("方差不齐（组间 SD 比 %.2f > 2 → 参考 Welch / Kruskal-Wallis p）" % ratio if ratio > 2
+                                else "方差大致齐（组间 SD 比 %.2f）" % ratio)
     out["groups"].sort(key=lambda d: d["anova_p"])
     if len(out["groups"]) > max_groups:
         out["groups"] = out["groups"][:max_groups]
+    # Holm–Bonferroni 校正（分组检验族内）
+    adj = holm([g["anova_p"] for g in out["groups"]])
+    for g, pa in zip(out["groups"], adj):
+        g["anova_p_holm"] = pa
+        g["sig_raw"] = bool(g["anova_p"] < 0.05)
+        g["sig_holm"] = bool(pa is not None and pa < 0.05)
     # 多重比较提醒
     ntest = max(1, len(out["groups"]) + len(out["correlations"]))
     sig = sum(1 for g in out["groups"] if g["anova_p"] < 0.05)
+    sig_h = sum(1 for g in out["groups"] if g.get("sig_holm"))
     out["n_tests"] = ntest
-    out["notes"].append("共做 %d 个分组检验 + %d 个相关检验；未校正显著 %d 个，Bonferroni 阈值 0.05/%d=%.4g（报告 p 值为未校正，结论按证据强度表述）"
-                        % (len(out["groups"]), len(out["correlations"]), sig, ntest, 0.05 / ntest))
+    out["notes"].append("共做 %d 个分组检验 + %d 个相关检验；分组检验未校正显著 %d 个，经 Holm 校正后仍显著 %d 个；相关检验只报原始 p（Bonferroni 阈值 0.05/%d=%.4g）"
+                        % (len(out["groups"]), len(out["correlations"]), sig, sig_h, ntest, 0.05 / ntest))
 
     # 回归：targets 里第一个数值列（或 case 指定）；否则取与其它变量平均 |r| 最大的数值列
     tg = [t for t in (targets or []) if t in numeric]
@@ -967,7 +1136,9 @@ def make_conclusions(stats, prof, log, dropped, outliers):
     else:
         out.append("数值列不足 2 列，未计算相关。")
     tgs = stats.get("targets") or []
-    sig = [g for g in stats.get("groups", []) if g.get("anova_p") is not None and g["anova_p"] < 0.05]
+    grps = stats.get("groups", [])
+    sig = [g for g in grps if g.get("sig_holm")]
+    raw_only = [g for g in grps if g.get("anova_p") is not None and g["anova_p"] < 0.05 and not g.get("sig_holm")]
     if tgs:
         sig.sort(key=lambda g: (0 if g["variable"] == tgs[0] else 1, g["anova_p"]))
     for g in sig[:3]:
@@ -975,13 +1146,19 @@ def make_conclusions(stats, prof, log, dropped, outliers):
         extra = ""
         if "welch_p" in g:
             extra = "；两组 Welch t=%s、p=%s、Cohen d=%s" % (fmt(g["welch_t"]), fmt(g["welch_p"]), fmt(g.get("cohen_d")))
-        out.append("分组差异：%s 在 %s 各水平间差异显著（ANOVA F=%s，p=%s，η²=%s，k=%d，n=%d）；均值最高 %s=%s、最低 %s=%s%s。"
-                   % (g["variable"], g["group_by"], fmt(g["anova_F"]), fmt(g["anova_p"]), fmt(g["eta2"]),
+        if g.get("homogeneity"):
+            extra += "；%s" % g["homogeneity"]
+        out.append("分组差异（Holm 校正后仍显著）：%s 在 %s 各水平间差异显著（ANOVA F=%s，p=%s，Holm p=%s，η²=%s，k=%d，n=%d）；均值最高 %s=%s、最低 %s=%s%s。"
+                   % (g["variable"], g["group_by"], fmt(g["anova_F"]), fmt(g["anova_p"]), fmt(g.get("anova_p_holm")), fmt(g["eta2"]),
                       g["k"], g["n"], gs[0]["name"], fmt(gs[0]["mean"]), gs[-1]["name"], fmt(gs[-1]["mean"]), extra))
-    if not sig and stats.get("groups"):
-        g = stats["groups"][0]
+    if raw_only:
+        w = raw_only[0]
+        out.append("另有 %d 组比较原始 p<0.05 但经 Holm 校正后不显著（最小原始 p=%s，来自 %s × %s），不作“显著差异”结论。"
+                   % (len(raw_only), fmt(w["anova_p"]), w["variable"], w["group_by"]))
+    if not sig and not raw_only and grps:
+        g = grps[0]
         out.append("分组检验：共 %d 组比较，未校正 p<0.05 的有 0 组（最小 p=%s，来自 %s × %s）。"
-                   % (len(stats["groups"]), fmt(g["anova_p"]), g["variable"], g["group_by"]))
+                   % (len(grps), fmt(g["anova_p"]), g["variable"], g["group_by"]))
     reg = stats.get("regression")
     if reg and "coef" in reg:
         idx = sorted(range(1, len(reg["names"])),
@@ -999,7 +1176,7 @@ def make_conclusions(stats, prof, log, dropped, outliers):
         top = sorted(outliers.items(), key=lambda kv: -kv[1]["n"])[:3]
         out.append("异常值（IQR 1.5 规则，仅标记未删除）：标记 %d 个单元格，主要来自 %s。"
                    % (n_out, "、".join("%s(%d)" % (k, v["n"]) for k, v in top)))
-    out.append("统计口径：p 值为未做多重比较校正的原始值（共 %d 个检验，Bonferroni 阈值 %s）；结论按证据强度理解。"
+    out.append("统计口径：分组检验同时报原始 p 与 Holm 校正 p（是否显著按校正后判断），相关检验报原始 p（共 %d 个检验，Bonferroni 阈值 %s）；结论按证据强度理解。"
                % (stats.get("n_tests", 0), fmt(0.05 / max(1, stats.get("n_tests", 1)))))
     return out
 
@@ -1019,6 +1196,30 @@ def build_report(case_id, case, info):
         A("**题目要求/问题**")
         for i, s in enumerate(q[:10], 1):
             A("%d. %s" % (i, s))
+        A("")
+    ans = info.get("answers") or []
+    A("## 逐题结论与依据")
+    A("")
+    if ans:
+        for i, a in enumerate(ans, 1):
+            qid = a.get("question_id") or ("Q%d" % i)
+            qt = a.get("question") or (q[i - 1] if i - 1 < len(q) else "")
+            A("### %s｜%s" % (qid, qt))
+            A("")
+            A("- **结论**：%s" % (a.get("answer") or ""))
+            kn = a.get("key_numbers")
+            if kn:
+                A("- **关键数值**：%s" % ("；".join(str(x) for x in (kn if isinstance(kn, (list, tuple)) else [kn]))))
+            if a.get("method"):
+                A("- **方法**：%s" % a["method"])
+            src = a.get("sources")
+            if src:
+                A("- **来源**：%s" % ("；".join(str(x) for x in (src if isinstance(src, (list, tuple)) else [src]))))
+            if a.get("uncertainty"):
+                A("- **不确定/局限**：%s" % a["uncertainty"])
+            A("")
+    else:
+        A("- 未提供 `answers.json`：本题逐题作答应由分析者写入 `/app/work/answers.json` 后用 `--answers` 重跑；以下为数字底座（画像/清洗/统计/图表）与规则留痕，供逐题引用。")
         A("")
     A("## 1. 摘要")
     A("")
@@ -1047,6 +1248,19 @@ def build_report(case_id, case, info):
         for k, v in info["queries"].items():
             if not v.get("ok"):
                 A("- 查询 `%s` 失败：%s" % (k, v.get("error")))
+        qhead = [(k, v) for k, v in info["queries"].items() if v.get("ok") and v.get("head")]
+        for k, v in qhead:
+            A("")
+            A("查询 `%s` 前 %d 行（共 %d 行，完整结果 `%s`）：" % (k, len(v["head"]), v.get("n_rows", len(v.get("rows") or [])), v.get("file") or ""))
+            A("")
+            cols = v.get("columns") or []
+            A("| " + " | ".join(str(c) for c in cols[:10]) + " |")
+            A("|" + "---|" * len(cols[:10]))
+            for r in v["head"][:6]:
+                A("| " + " | ".join(str(x) for x in r[:10]) + " |")
+            A("")
+        if qhead:
+            A("")
         if any(not v.get("ok") for v in info["queries"].values()):
             A("")
     A("## 3. 清洗规则与影响（每一步都留痕）")
@@ -1097,13 +1311,16 @@ def build_report(case_id, case, info):
     if info["stats"]["groups"]:
         A("### 4.3 分组比较（ANOVA / Welch t / Kruskal-Wallis，按 p 升序，前 12 组）")
         A("")
-        A("| 因变量 | 分组变量 | 组数 | ANOVA F | p | η² | Welch p | Kruskal p | 各组均值 |")
-        A("|---|---|---|---|---|---|---|---|---|")
+        A("| 因变量 | 分组变量 | 组数 | ANOVA F | p | Holm p | 校正后显著 | η² | Welch p | Kruskal p | 各组均值 |")
+        A("|---|---|---|---|---|---|---|---|---|---|---|")
         for g in info["stats"]["groups"][:12]:
             gs = "; ".join("%s=%s(n=%d)" % (d["name"], fmt(d["mean"]), d["n"]) for d in g["group_stats"][:8])
-            A("| %s | %s | %d | %s | %s | %s | %s | %s | %s |" % (
-                g["variable"], g["group_by"], g["k"], fmt(g["anova_F"]), fmt(g["anova_p"]), fmt(g["eta2"]),
-                fmt(g.get("welch_p")), fmt(g.get("kruskal_p")), gs[:160]))
+            A("| %s | %s | %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                g["variable"], g["group_by"], g["k"], fmt(g["anova_F"]), fmt(g["anova_p"]), fmt(g.get("anova_p_holm")),
+                ("是" if g.get("sig_holm") else "否") if "anova_p_holm" in g else "—", fmt(g["eta2"]),
+                fmt(g.get("welch_p")), fmt(g.get("kruskal_p")), gs[:140]))
+        A("")
+        A("注：`Holm p` 为同一族分组检验的 Holm–Bonferroni 校正值；是否“显著”按校正后判断。原始 p 与校正 p 同时列出，便于复核。")
         A("")
     reg = info["stats"].get("regression")
     if reg and "coef" in reg:
@@ -1121,6 +1338,50 @@ def build_report(case_id, case, info):
         A("")
         A("未完成：%s" % reg.get("error"))
         A("")
+    A("### 4.5 统计假设检查与缺失填补敏感性")
+    A("")
+    gs_ass = info["stats"].get("groups") or []
+    if gs_ass:
+        A("**方差齐性粗检（组间标准差最大/最小比）**：")
+        A("")
+        for g in gs_ass[:8]:
+            if g.get("homogeneity"):
+                A("- %s × %s：SD 比 %s → %s" % (g["variable"], g["group_by"], fmt(g.get("sd_ratio")), g["homogeneity"]))
+        A("")
+        A("**选择逻辑**：k=2 时同时给 ANOVA 与 Welch t（方差不齐看 Welch）；k>2 且 SD 比 >2 时以 Kruskal-Wallis 与 Welch 方向为准；"
+          "各组样本量均 ≥10 时 ANOVA 对偏态较稳健，小样本/强偏态优先看 Kruskal-Wallis p。偏度见 4.1 表（|偏度|>1 视为强偏态）。")
+        A("")
+    sens = info.get("sensitivity")
+    if sens:
+        A("**缺失填补敏感性（未填补完整案例子集 vs 中位数填补后）**：完整案例 n=%d / 原始 n=%d；含缺失的数值列：%s。"
+          % (sens["n_complete"], sens["n_total"], "、".join(sens.get("missing_columns") or [])))
+        A("")
+        if sens.get("correlations"):
+            A("| 变量对 | r（填补后） | r（完整案例） | n（完整案例） |")
+            A("|---|---|---|---|")
+            for c in sens["correlations"][:8]:
+                A("| %s ~ %s | %s | %s | %d |" % (c["x"], c["y"], fmt(c["r_imputed"]), fmt(c["r_complete"]), c["n_complete"]))
+            A("")
+        rg = sens.get("regression")
+        if rg:
+            A("回归系数对照（因变量 %s；R² 填补后 %s vs 完整案例 %s；n %d vs %d）：" % (rg["y"], fmt(rg["r2_imputed"]), fmt(rg["r2_complete"]), rg["n_imputed"], rg["n_complete"]))
+            A("")
+            A("| 项 | 系数（填补后） | 系数（完整案例） |")
+            A("|---|---|---|")
+            for d in rg["terms"]:
+                A("| %s | %s | %s |" % (d["term"], fmt(d["coef_imputed"]), fmt(d["coef_complete"])))
+            A("")
+        if sens.get("material_change"):
+            A("**敏感性提示（≥1 处口径改变，已写入 uncertainty）**：")
+            for m in sens["material_change"][:6]:
+                A("- " + m)
+            A("")
+        else:
+            A("对照结果未发现方向反转或 |Δr|>0.05、系数变化 >25% 的情形。")
+            A("")
+    else:
+        A("数值列无缺失，不需要填补敏感性对照。")
+        A("")
     A("## 5. 图表（为什么选这种图）")
     A("")
     A("| 图 | 文件 | 选图理由 |")
@@ -1135,7 +1396,9 @@ def build_report(case_id, case, info):
     A("")
     A("## 7. 复现")
     A("")
-    A("- 运行：`python scripts/run_analysis.py --input /input --out /app/output --work /app/work`（同一命令可重跑；规则固定、无随机数）。")
+    inv = info.get("invocation") or {}
+    A("- 本次实际运行命令（绝对路径，可在任意工作目录重跑）：`%s`" % (inv.get("command") or "python3 <SKILL_DIR>/scripts/run_analysis.py --input /input --out /app/output --work /app/work"))
+    A("- 默认命令（Skill 装在 `/skills/<skill-name>` 时）：`SKILL_DIR=$(dirname $(find /skills -name run_analysis.py 2>/dev/null | head -1))/..; python3 \"$SKILL_DIR/scripts/run_analysis.py\" --input /input --out /app/output --work /app/work`；规则固定、无随机数。")
     A("- 中间产物：`stats.json`（全部统计数字）、`clean_rows.csv`（清洗后数据 + 标记列）、`rules.json`（规则表）。")
     for d in info["data_files"]:
         A("- 输入 `%s`（sha256 前 16 位 `%s`，%d 行 %d 列）。" % (d["rel"], d["sha"], d["rows"], d["cols"]))
@@ -1152,8 +1415,10 @@ def build_result(case_id, case, info, status="success"):
         "status": status,
         "task": case.get("title") or case.get("name") or "",
         "artifacts": art,
-        "summary": info["conclusions"],
+        "summary": (["%s：%s" % (a.get("question_id") or ("Q%d" % (i + 1)), a.get("answer")) for i, a in enumerate(info.get("answers") or [])]
+                    + info["conclusions"]),
         "questions": info.get("questions") or [],
+        "answers": info.get("answers") or [],
         "data_files": info["data_files"],
         "rows_raw": info["profile_before"]["n_rows"],
         "cols_raw": info["profile_before"]["n_cols"],
@@ -1162,7 +1427,8 @@ def build_result(case_id, case, info, status="success"):
         "cleaning": [{"rule": e["rule"], "action": e["action"]} for e in info["clean_log"]],
         "stats_path": art.get("stats"),
         "charts": [{"file": c["file"], "rel": c["rel"], "title": c["title"]} for c in info["charts"]],
-        "queries": {k: {"ok": bool(v.get("ok")), "rows": len(v.get("rows") or []), "error": v.get("error")} for k, v in (info.get("queries") or {}).items()},
+        "queries": {k: {"ok": bool(v.get("ok")), "rows": v.get("n_rows", len(v.get("rows") or [])), "error": v.get("error"), "file": v.get("file")}
+                    for k, v in (info.get("queries") or {}).items()},
         "evidence": info["evidence"],
         "uncertainty": info["uncertainty"],
         "change_log": info["change_log"],
@@ -1174,12 +1440,16 @@ def build_result(case_id, case, info, status="success"):
             if k not in res:
                 res[k] = _contract_value(k, v, info)
                 info["contract_notes"].append(k)
+                if res[k] is None:
+                    info["uncertainty"].append("output_contract 字段 `%s` 未识别（无对应产物），result.json 中置 null，不编造；相关数字见 report.md / stats.json" % k)
     elif isinstance(contract, list):
         for k in contract:
             kk = k if isinstance(k, str) else str(k)
             if kk not in res:
                 res[kk] = _contract_value(kk, None, info)
                 info["contract_notes"].append(kk)
+                if res[kk] is None:
+                    info["uncertainty"].append("output_contract 字段 `%s` 未识别（无对应产物），result.json 中置 null，不编造；相关数字见 report.md / stats.json" % kk)
     return res
 
 
@@ -1205,4 +1475,121 @@ def _contract_value(key, spec, info):
         return info["uncertainty"]
     if any(w in k for w in ("source", "来源", "evidence", "证据")):
         return info["evidence"]
-    return "见 report.md / stats.json"
+    if any(w in k for w in ("answer", "作答", "qa", "response", "逐题")):
+        return [{"question_id": a.get("question_id"), "answer": a.get("answer")} for a in (info.get("answers") or [])]
+    if any(w in k for w in ("query", "sql", "查询")):
+        return {q: {"ok": bool(v.get("ok")), "n_rows": v.get("n_rows", len(v.get("rows") or [])), "file": v.get("file")} for q, v in (info.get("queries") or {}).items()}
+    return None
+
+
+# ------------------------------------------------------------------ v2 追加：契约文件名与名称/别名归一化
+def normalize_name(s):
+    """列名归一化：小写、去下划线/空格/连字符/括号与单位。"""
+    s = str(s or "").lower()
+    s = re.sub(r"[\(（\[【].*?[\)）\]】]", "", s)
+    s = re.sub(r"[^0-9a-z\u4e00-\u9fff%]+", "", s)
+    return s
+
+
+# 常见中英别名（用于把题目里的中文词对到英文列名）
+ALIASES = {
+    "抗压强度": ["compressivestrength", "strength", "compressive"],
+    "强度": ["strength"],
+    "密度": ["density"],
+    "花萼长度": ["sepallength", "sepallengthcm"],
+    "花萼宽度": ["sepalwidth", "sepalwidthcm"],
+    "花瓣长度": ["petallength", "petallengthcm"],
+    "花瓣宽度": ["petalwidth", "petalwidthcm"],
+    "品种": ["species", "variety", "class"],
+    "类别": ["class", "species", "variety", "category", "label"],
+    "分组": ["class", "species", "group", "category"],
+    "酒精度": ["alcohol"],
+    "苹果酸": ["malicacid"],
+    "灰分": ["ash"],
+    "镁": ["magnesium", "mg"],
+    "总酚": ["totalphenols", "phenols"],
+    "黄酮": ["flavanoids"],
+    "脯氨酸": ["proline"],
+    "年龄": ["age"],
+    "水": ["water"],
+    "水泥": ["cement"],
+    "龄期": ["age"],
+}
+
+
+def match_field(term, fields):
+    """把题目里的词（中文/英文/带单位）对到列名；返回第一个匹配列或 None。"""
+    nt = normalize_name(term)
+    if not nt:
+        return None
+    for f in fields:
+        if normalize_name(f) == nt:
+            return f
+    for f in fields:
+        nf = normalize_name(f)
+        if nt in nf or nf in nt:
+            if len(nf) >= 3 or len(nt) <= 3:
+                return f
+    keys = [nt] + list(ALIASES.get(str(term).strip(), []))
+    for k in keys:
+        nk = normalize_name(k)
+        if not nk:
+            continue
+        for f in fields:
+            nf = normalize_name(f)
+            if nk and (nk == nf or (len(nk) >= 4 and nk in nf)):
+                return f
+    return None
+
+
+def copy_required_files(outdir, contract, artifacts, charts_rel):
+    """case.output_contract 指定了非默认文件名（如 analysis_report.md / cleaned_data.csv）时，把真实产物复制过去并核存在。"""
+    if not isinstance(contract, dict):
+        return {}, []
+    req = contract.get("required_files") or contract.get("files") or []
+    if isinstance(req, str):
+        req = [req]
+    if not isinstance(req, list):
+        return {}, []
+    made, missing = {}, []
+    src_map = {
+        "report": artifacts.get("report"), "stats": artifacts.get("stats"), "clean": artifacts.get("clean_rows"),
+        "rules": artifacts.get("rules"), "log": artifacts.get("run_log"), "result": artifacts.get("result_json"),
+    }
+    default_names = {"report.md", "stats.json", "clean_rows.csv", "rules.json", "run_log.txt", "result.json"}
+    for name in req:
+        if not isinstance(name, str):
+            continue
+        base = os.path.basename(name)
+        if base in default_names and os.path.exists(os.path.join(outdir, base)):
+            made[name] = os.path.join(outdir, base)
+            continue
+        nb = base.lower()
+        src = None
+        if any(w in nb for w in ("report", "报告", "summary", "md")):
+            src = src_map["report"]
+        elif any(w in nb for w in ("clean", "清洗", "tidy")):
+            src = src_map["clean"]
+        elif any(w in nb for w in ("stat", "metric", "result", "统计", "指标")):
+            src = src_map["stats"]
+        elif any(w in nb for w in ("rule", "规则")):
+            src = src_map["rules"]
+        elif any(w in nb for w in ("log", "日志")):
+            src = src_map["log"]
+        elif any(w in nb for w in ("chart", "figure", "图")):
+            src = None
+        if src and os.path.exists(src):
+            dst = os.path.join(outdir, base)
+            if os.path.abspath(src) != os.path.abspath(dst):
+                with open(src, "rb") as fi, open(dst, "wb") as fo:
+                    fo.write(fi.read())
+            made[name] = dst
+        else:
+            if any(w in nb for w in ("chart", "figure", "图")) and charts_rel:
+                dst = os.path.join(outdir, "charts")
+                made[name] = dst if os.path.isdir(dst) else None
+                if not made[name]:
+                    missing.append(name)
+            else:
+                missing.append(name)
+    return made, missing

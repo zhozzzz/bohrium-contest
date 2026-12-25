@@ -2,7 +2,8 @@
  "ok": true,
  "issues": [],
  "notes": [
-  "数字同源核对 8 项"
+  "数字同源核对 8 项",
+  "逐题作答 4 条，question_id：Q1, Q2, Q3, Q4"
  ],
  "checked_numbers": 8,
  "contract_keys": [

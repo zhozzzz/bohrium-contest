@@ -18,18 +18,82 @@
   ]
  },
  "summary": [
+  "Q1：最强线性相关是 cement 与 strength（Pearson r=0.3995，p=1.006498052024186e-06，n=140）；OLS 因变量 strength，R²=0.244（adj R²=0.2099），n=140，|t| 最大的自变量见回归表。",
+  "Q2：按 region 分组：ANOVA F=3.346880813941244，p=0.021077612813766133，Holm 校正 p=0.14754328969636293（校正后不显著）；η²=0.06875238477414593，方差大致齐（组间 SD 比 1.52）。",
+  "Q3：规则：R1_trim、R2_dedup、R3_coerce、R5_missing、R6_outlier；丢弃 1 列；清洗前后行数 142 → 140。",
+  "Q4：batch 查询返回 7 行（前几行：[{'mix_code': 'M00', 'n': 15}, {'mix_code': 'M01', 'n': 18}, {'mix_code': 'M02', 'n': 18}]）；另一条演示用坏查询如实记为失败。",
   "最强线性相关：cement 与 strength，Pearson r=0.3995（p=1.006e-06，n=140），Spearman ρ=0.633。",
-  "分组差异：age 在 region 各水平间差异显著（ANOVA F=3.347，p=0.02108，η²=0.06875，k=4，n=140）；均值最高 south=39.32、最低 west=19.89。",
+  "另有 1 组比较原始 p<0.05 但经 Holm 校正后不显著（最小原始 p=0.02108，来自 age × region），不作“显著差异”结论。",
   "回归（OLS）：因变量 strength，R²=0.244（adj R²=0.2099），n=140，整体 F=7.156（p=1.256e-06）；|t| 最大的自变量：cement(t=5.145)、slag(t=2.363)、water(t=-2.052)。",
   "丢弃了 1 列：remark（整列为空）。",
   "异常值（IQR 1.5 规则，仅标记未删除）：标记 3 个单元格，主要来自 strength(3)。",
-  "统计口径：p 值为未做多重比较校正的原始值（共 28 个检验，Bonferroni 阈值 0.001786）；结论按证据强度理解。"
+  "统计口径：分组检验同时报原始 p 与 Holm 校正 p（是否显著按校正后判断），相关检验报原始 p（共 28 个检验，Bonferroni 阈值 0.001786）；结论按证据强度理解。"
  ],
  "questions": [
   "哪些因素与 28 天强度相关？强度主要受什么影响？",
   "不同 region 的强度差异是否显著？",
   "清洗规则做了什么，丢了多少行/列？",
   "从数据库 batches 表统计各 mix_code 的试块数量。"
+ ],
+ "answers": [
+  {
+   "question_id": "Q1",
+   "question": "哪些因素与 28 天强度相关？强度主要受什么影响？",
+   "answer": "最强线性相关是 cement 与 strength（Pearson r=0.3995，p=1.006498052024186e-06，n=140）；OLS 因变量 strength，R²=0.244（adj R²=0.2099），n=140，|t| 最大的自变量见回归表。",
+   "key_numbers": [
+    "r=0.39954641830355087",
+    "R2=0.24403818287981993"
+   ],
+   "method": "Pearson/Spearman + OLS（stats.json）",
+   "sources": [
+    "stats.json.stats.correlations[0]",
+    "stats.json.stats.regression"
+   ],
+   "uncertainty": "相关不等于因果"
+  },
+  {
+   "question_id": "Q2",
+   "question": "不同 region 的强度差异是否显著？",
+   "answer": "按 region 分组：ANOVA F=3.346880813941244，p=0.021077612813766133，Holm 校正 p=0.14754328969636293（校正后不显著）；η²=0.06875238477414593，方差大致齐（组间 SD 比 1.52）。",
+   "key_numbers": [
+    "anova_p=0.021077612813766133",
+    "holm_p=0.14754328969636293"
+   ],
+   "method": "ANOVA + Holm + Kruskal-Wallis + Welch",
+   "sources": [
+    "stats.json.stats.groups[0]"
+   ],
+   "uncertainty": "组间方差比 1.5208365858963717"
+  },
+  {
+   "question_id": "Q3",
+   "question": "清洗规则做了什么，丢了多少行/列？",
+   "answer": "规则：R1_trim、R2_dedup、R3_coerce、R5_missing、R6_outlier；丢弃 1 列；清洗前后行数 142 → 140。",
+   "key_numbers": [
+    "rows_raw=142",
+    "rows_clean=140"
+   ],
+   "method": "R1–R6 规则化清洗",
+   "sources": [
+    "rules.json",
+    "stats.json.cleaning"
+   ],
+   "uncertainty": "填补敏感性见 4.5"
+  },
+  {
+   "question_id": "Q4",
+   "question": "从数据库 batches 表统计各 mix_code 的试块数量。",
+   "answer": "batch 查询返回 7 行（前几行：[{'mix_code': 'M00', 'n': 15}, {'mix_code': 'M01', 'n': 18}, {'mix_code': 'M02', 'n': 18}]）；另一条演示用坏查询如实记为失败。",
+   "key_numbers": [
+    "query_rows=7"
+   ],
+   "method": "case.json.queries 里的 SQL（sqlite）",
+   "sources": [
+    "query:mix_counts",
+    "stats.json.queries"
+   ],
+   "uncertainty": "bad_query 故意取不存在列，已在 uncertainty 记明"
+  }
  ],
  "data_files": [
   {
@@ -97,12 +161,14 @@
   "mix_counts": {
    "ok": true,
    "rows": 7,
-   "error": null
+   "error": null,
+   "file": null
   },
   "bad_query": {
    "ok": false,
    "rows": 0,
-   "error": "OperationalError: no such column: no_such_col"
+   "error": "OperationalError: no such column: no_such_col",
+   "file": null
   }
  },
  "evidence": {
@@ -119,21 +185,31 @@
   "clean_rows": "clean_rows.csv",
   "run_log": "run_log.txt",
   "code": "scripts/run_analysis.py",
-  "kit_sha256": "9752badff2641a4d",
-  "run_script_sha256": "4e9d3bbbe0a7ca22"
+  "kit_sha256": "a2c414c85a25bd29",
+  "run_script_sha256": "173769b250979b29",
+  "answers_file": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\agent-6aefb2fd\\work\\run_synth\\answers.json",
+  "queries": {
+   "mix_counts": "",
+   "bad_query": ""
+  }
  },
  "uncertainty": [
-  "缺失值处理：数值列中位数填补并加 flag_missing_* 标记列（会低估方差），类别列众数填补；缺失 >40% 的列整列丢弃。",
+  "缺失值处理：数值列中位数填补并加 flag_missing_* 标记列（会低估方差），类别列众数填补；缺失 >40% 的列整列丢弃。填补敏感性对照见报告 4.5 与 stats.json 的 sensitivity。",
   "异常值按 IQR 1.5 规则只标记（flag_outlier_*）不删除；是否剔除由分析者决定。",
-  "统计检验 p 值为未校正原始值（见 stats.json 的 n_tests 与 Bonferroni 阈值）；相关不等于因果。",
+  "分组检验同时给原始 p 与 Holm–Bonferroni 校正 p（是否显著按校正后判断）；相关检验只报原始 p（未做多重比较校正）；相关不等于因果。",
   "回归为 OLS（因变量 = strength，自动挑选或 case 指定），未做共线性诊断/残差正态检验；系数解释需谨慎。",
   "有 1 条 SQL 查询失败：bad_query（详见 stats.json 的 queries）",
-  "检测到 2 张表，主分析用行数最多的 data.csv；其它表只做画像（见 stats.json 的 tables），未做自动 join。"
+  "检测到 2 张表，主分析用行数最多的 data.csv；跨表关系请用 --sql-file 写 JOIN 查询（结果在 query_results/ 与 stats.json.queries）。",
+  "缺失填补敏感性：完整案例 vs 填补后有 6 处口径变化 → 相关 cement~strength：填补后 r=0.3995（n=140） vs 完整案例 r=0.3407（n=121）；相关 water~strength：填补后 r=-0.1443（n=140） vs 完整案例 r=-0.0543（n=121）；相关 id~water：填补后 r=-0.1349（n=140） vs 完整案例 r=-0.1875（n=121）"
  ],
  "change_log": [
   {
+   "step": "answers",
+   "what": "逐题作答 4 条（C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\agent-6aefb2fd\\work\\run_synth\\answers.json）"
+  },
+  {
    "step": "load",
-   "what": "读入 2 张表，主表 data.csv"
+   "what": "读入 2 张表，主表 data.csv；SQL 查询 2 条"
   },
   {
    "step": "profile",
@@ -145,7 +221,7 @@
   },
   {
    "step": "stats",
-   "what": "描述统计 7 列；相关 21 对；分组检验 7 组；回归 OLS(strength)"
+   "what": "描述统计 7 列；相关 21 对；分组检验 7 组（Holm 校正）；回归 OLS(strength)；缺失敏感性 有（变化 6 处）"
   },
   {
    "step": "charts",

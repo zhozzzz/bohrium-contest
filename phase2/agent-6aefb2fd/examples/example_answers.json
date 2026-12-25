@@ -1,0 +1,60 @@
+[
+ {
+  "question_id": "Q1",
+  "question": "哪些因素与 28 天强度相关？强度主要受什么影响？",
+  "answer": "最强线性相关是 cement 与 strength（Pearson r=0.3995，p=1.006498052024186e-06，n=140）；OLS 因变量 strength，R²=0.244（adj R²=0.2099），n=140，|t| 最大的自变量见回归表。",
+  "key_numbers": [
+   "r=0.39954641830355087",
+   "R2=0.24403818287981993"
+  ],
+  "method": "Pearson/Spearman + OLS（stats.json）",
+  "sources": [
+   "stats.json.stats.correlations[0]",
+   "stats.json.stats.regression"
+  ],
+  "uncertainty": "相关不等于因果"
+ },
+ {
+  "question_id": "Q2",
+  "question": "不同 region 的强度差异是否显著？",
+  "answer": "按 region 分组：ANOVA F=3.346880813941244，p=0.021077612813766133，Holm 校正 p=0.14754328969636293（校正后不显著）；η²=0.06875238477414593，方差大致齐（组间 SD 比 1.52）。",
+  "key_numbers": [
+   "anova_p=0.021077612813766133",
+   "holm_p=0.14754328969636293"
+  ],
+  "method": "ANOVA + Holm + Kruskal-Wallis + Welch",
+  "sources": [
+   "stats.json.stats.groups[0]"
+  ],
+  "uncertainty": "组间方差比 1.5208365858963717"
+ },
+ {
+  "question_id": "Q3",
+  "question": "清洗规则做了什么，丢了多少行/列？",
+  "answer": "规则：R1_trim、R2_dedup、R3_coerce、R5_missing、R6_outlier；丢弃 1 列；清洗前后行数 142 → 140。",
+  "key_numbers": [
+   "rows_raw=142",
+   "rows_clean=140"
+  ],
+  "method": "R1–R6 规则化清洗",
+  "sources": [
+   "rules.json",
+   "stats.json.cleaning"
+  ],
+  "uncertainty": "填补敏感性见 4.5"
+ },
+ {
+  "question_id": "Q4",
+  "question": "从数据库 batches 表统计各 mix_code 的试块数量。",
+  "answer": "batch 查询返回 7 行（前几行：[{'mix_code': 'M00', 'n': 15}, {'mix_code': 'M01', 'n': 18}, {'mix_code': 'M02', 'n': 18}]）；另一条演示用坏查询如实记为失败。",
+  "key_numbers": [
+   "query_rows=7"
+  ],
+  "method": "case.json.queries 里的 SQL（sqlite）",
+  "sources": [
+   "query:mix_counts",
+   "stats.json.queries"
+  ],
+  "uncertainty": "bad_query 故意取不存在列，已在 uncertainty 记明"
+ }
+]

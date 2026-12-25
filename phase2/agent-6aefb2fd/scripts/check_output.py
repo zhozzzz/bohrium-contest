@@ -128,6 +128,70 @@ def main():
         kk = k if isinstance(k, str) else str(k)
         if kk not in res:
             fail("result.json 缺 output_contract 字段 %s" % kk)
+            continue
+        v = res.get(kk)
+        if isinstance(v, str) and any(w in v for w in ("见 report", "见report", "说明", "路径字符串", "TODO", "见 stats")):
+            fail("契约字段 %s 的值像说明文字而不是真实产物/数值：%r" % (kk, v[:60]))
+
+    # v2：逐题作答与报告逐题章（硬检查）
+    answers = res.get("answers") or []
+    if not answers:
+        if partial:
+            notes.append("partial：无逐题作答 answers（已在 uncertainty 说明）")
+        else:
+            fail("result.json.answers 为空：需先用 /app/work/answers.json 写逐题作答并用 --answers 重跑")
+    else:
+        seen = set()
+        for i, a in enumerate(answers):
+            qid = str(a.get("question_id") or "")
+            if not qid:
+                fail("answers[%d] 缺 question_id" % i)
+            seen.add(qid)
+            if not str(a.get("answer") or "").strip():
+                fail("answers[%s] 的 answer 为空" % (qid or i))
+            if not a.get("sources"):
+                notes.append("answers[%s] 未写 sources（来源定位）" % (qid or i))
+        qs = res.get("questions") or []
+        if qs and len(entries_missing := [q for q in qs if not any(q[:12] in str(a.get("question") or "") or str(a.get("question") or "")[:12] in q for a in answers)]) > len(qs) // 2:
+            notes.append("有 %d/%d 个题目问题在 answers 里找不到对应（请核对 question_id）" % (len(entries_missing), len(qs)))
+        if "## 逐题结论与依据" not in rep:
+            fail("report.md 缺「## 逐题结论与依据」章节")
+        else:
+            for a in answers:
+                qid = str(a.get("question_id") or "")
+                if qid and ("### %s｜" % qid) not in rep:
+                    fail("report.md 逐题章缺 %s 的条目" % qid)
+        notes.append("逐题作答 %d 条，question_id：%s" % (len(answers), ", ".join(sorted(seen))[:120]))
+
+    # v2：契约指定文件名必须真实存在
+    if isinstance(contract, dict):
+        req = contract.get("required_files") or contract.get("files") or []
+        if isinstance(req, str):
+            req = [req]
+        made = (art.get("required_files") or {})
+        for name in (req if isinstance(req, list) else []):
+            if not isinstance(name, str):
+                continue
+            p = made.get(name) or os.path.join(out, os.path.basename(name))
+            if not (p and os.path.exists(p)) and name not in ('report.md', 'stats.json', 'clean_rows.csv', 'rules.json', 'run_log.txt'):
+                if partial:
+                    notes.append("partial：契约文件 %s 未产出" % name)
+                else:
+                    fail("output_contract 指定文件 %s 不存在" % name)
+
+    # v2：SQL 查询结果文件存在（若有查询）
+    qres = res.get("queries") or {}
+    for qid, qv in qres.items():
+        if isinstance(qv, dict) and qv.get("ok") and qv.get("file"):
+            if not os.path.exists(qv["file"]):
+                fail("查询 %s 的结果文件不存在：%s" % (qid, qv["file"]))
+    has_sens = "### 4.5 统计假设检查与缺失填补敏感性" in rep
+    if not has_sens:
+        fail("report.md 缺「### 4.5 统计假设检查与缺失填补敏感性」小节")
+    if stats.get("groups"):
+        g0 = stats["groups"][0]
+        if g0.get("anova_p_holm") is not None and ("Holm" not in rep or K.fmt(g0["anova_p_holm"]) not in rep):
+            fail("报告里找不到 Holm 校正 p（%s）" % K.fmt(g0["anova_p_holm"]))
 
     out_obj = {"ok": not issues, "issues": issues, "notes": notes, "checked_numbers": checked,
                "contract_keys": keys, "n_artifacts": len(art)}
