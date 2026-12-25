@@ -1,137 +1,245 @@
 {
-  "case_id": "demo-controlnet-2023",
-  "language": "zh",
-  "audience": "组会内部汇报（示例）",
-  "duration_min": 10,
-  "slide_limit": 12,
-  "mainline": {
-    "question": "prompt 难以精确表达空间结构（边缘/姿态/分割），且任务数据规模常小于 100k",
-    "method": "锁定预训练块 + 可训练副本 + 零卷积，把条件支路接进扩散骨干",
-    "key_result": "显存 +23%、单步 +34%；1k–3m 数据可用；出现 sudden convergence",
-    "limitation": "输入语义被误判时难以纠正（Fig. 28）"
-  },
-  "slides": [
+ "case_id": "demo-controlnet-2023",
+ "language": "zh",
+ "audience": "组会内部汇报（示例）",
+ "duration_min": 10,
+ "slide_limit": 12,
+ "mainline": {
+  "question": "prompt 难以精确表达空间结构（边缘/姿态/分割），且任务数据规模常小于 100k",
+  "method": "锁定预训练块 + 可训练副本 + 零卷积，把条件支路接进扩散骨干",
+  "key_result": "显存 +23%、单步 +34%；1k–3m 数据可用；出现 sudden convergence",
+  "limitation": "输入语义被误判时难以纠正（Fig. 28）"
+ },
+ "slides": [
+  {
+   "id": 1,
+   "type": "title",
+   "title": "Adding Conditional Control to Text-to-Image Diffusion Models",
+   "claim": "ControlNet：为预训练文生图扩散模型增加结构条件（示例汇报）",
+   "bullets": [
+    "Zhang & Agrawala, 2023 · arXiv:2302.05543",
+    "组会 10 分钟 · 示例大纲"
+   ],
+   "evidence": [
     {
-      "id": 1,
-      "type": "title",
-      "title": "Adding Conditional Control to Text-to-Image Diffusion Models",
-      "claim": "ControlNet：为预训练文生图扩散模型增加结构条件（示例汇报）",
-      "bullets": ["Zhang & Agrawala, 2023 · arXiv:2302.05543", "组会 10 分钟 · 示例大纲"],
-      "evidence": [{"page": 1, "kind": "text", "ref": "Abstract",
-                    "quote": "We present a neural network structure, ControlNet, to control pretrained large"}],
-      "notes": "开场先定性：这不是新的扩散模型，而是在已有 SD 上外挂一条可训练的条件通路。全篇按问题、做法、证据、边界四段走，留两分钟提问。"
-    },
-    {
-      "id": 2,
-      "type": "question",
-      "title": "问题：prompt 能描述风格，却说不清空间结构",
-      "claim": "论文要回答：能否让预训练扩散模型接受结构化条件输入",
-      "bullets": ["prompt 控制难以精确指定边缘、姿态或分割", "特定任务的数据量常常不足 100k"],
-      "evidence": [{"page": 1, "kind": "text", "ref": "Introduction",
-                    "quote": "does this prompt-based control satisfy our needs?"}],
-      "notes": "先抛出痛点：用户能写出好看的 prompt，但没法说清“手要抬到什么角度”。这里对应作者第一条观察——专用数据往往比 LAION-5B 小几个数量级。"
-    },
-    {
-      "id": 3,
-      "type": "method",
-      "title": "做法：锁定副本 + 零卷积，起手等价于恒等映射",
-      "claim": "把网络块复制成可训练副本，用零卷积接回，初始时不扰动原模型",
-      "bullets": ["零卷积是 1×1 卷积，权重与偏置初始化为 0", "首步输入输出与原网络一致，原能力被完整保留"],
-      "evidence": [{"page": 5, "kind": "text", "ref": "Section 3.1",
-                    "quote": "The capability, functionality, and result quality of any neural network block is perfectly preserved"}],
-      "notes": "这页讲设计动机：直接加层会让预训练特征漂移，作者用零初始化把新支路在起点处变成“透明”的，再让它逐步长出来。"
-    },
-    {
-      "id": 4,
-      "type": "method",
-      "title": "落到 Stable Diffusion：12 个编码块 + 1 个中间块",
-      "claim": "把 ControlNet 接到 U-Net 每一级，输出加回 skip connection 与中间块",
-      "bullets": ["4 个分辨率（64×64 / 32×32 / 16×16 / 8×8），每级 3 块", "原权重冻结，省去原编码器一半梯度计算"],
-      "evidence": [{"page": 7, "kind": "text", "ref": "Section 3.2",
-                    "quote": "we use ControlNet to create the trainable copy of the 12 encoding blocks and 1 middle block of Stable Diffusion"}],
-      "notes": "讲清“加在哪”：13 个块、每级 3 个、四个分辨率。冻结原权重不只省显存，也让训练规模更接近微调而不是重训。"
-    },
-    {
-      "id": 5,
-      "type": "figure",
-      "title": "结构总览：零卷积把条件支路接进任意网络块",
-      "claim": "条件 c 经零卷积加到 y 上，主干是锁定的副本",
-      "bullets": ["x、y 是深度特征，“+” 表示逐元素相加"],
-      "caption": "Figure 2 (p.5)：ControlNet 如何把控制支路接到任意网络块；零卷积为 1×1 卷积，权重与偏置初始化为 0。",
-      "image": "figs/page5-05.png",
-      "evidence": [{"page": 5, "kind": "figure", "ref": "Figure 2",
-                    "quote": "The “zero convolution” is an 1 × 1 convolution layer with both weight and bias initialized as zeros."}],
-      "notes": "指着图讲：左半是原始块，右半复制出可训练副本，c 走两条零卷积再加回去。图是论文第 5 页原页截图，便于对照原文。"
-    },
-    {
-      "id": 6,
-      "type": "result",
-      "title": "训练开销：显存 +23%，单步时间 +34%",
-      "claim": "只训练副本，让可控化的增量成本保持在几十个百分点以内",
-      "bullets": ["单个 A100 40G 上实测", "原编码器不需要梯度计算"],
-      "evidence": [{"page": 7, "kind": "text", "ref": "Section 3.2",
-                    "quote": "Training a stable diffusion model with ControlNet requires only about 23% more GPU memory and 34% more time in each training iteration"}],
-      "notes": "被问“成本高不高”就用这组数回：比全量微调便宜，比 LoRA 重一些；注意原文的测试条件是单张 A100 PCIe 40G。"
-    },
-    {
-      "id": 7,
-      "type": "result",
-      "title": "小算力：断开 decoder 1–4，训练提速约 1.6 倍",
-      "claim": "只接 middle block 先把控制学会，再逐步接回全部连接",
-      "bullets": ["RTX 3070TI 笔记本 GPU 上测", "收敛后把断开的连接接回做继续训练"],
-      "evidence": [{"page": 7, "kind": "text", "ref": "Section 3.4",
-                    "quote": "disconnecting the link to decoder 1,2,3,4 and only connecting the middle block can improve the training speed by about a factor of 1.6"}],
-      "notes": "这是给个人设备准备的省算力技巧：先砍掉高分辨率连接，等模型“入门”了再接回去继续练。"
-    },
-    {
-      "id": 8,
-      "type": "result",
-      "title": "现象：零卷积带来“突然收敛”",
-      "claim": "训练早期就保持出图质量，某一时刻模型突然学会跟随条件",
-      "bullets": ["同 prompt、CFG 9.0、学习率 1e-5、AdamW", "从 100 到 12000 step 的对比观察"],
-      "evidence": [{"page": 25, "kind": "text", "ref": "Figure 21",
-                    "quote": "At a certain point of training step, the model suddenly learns to adapt to the input conditions."}],
-      "notes": "作者没给理论解释，只报告了现象：前期一直在画“好看但与条件无关”的图，某个 step 之后突然对条件敏感。适合作为开放问题讨论。"
-    },
-    {
-      "id": 9,
-      "type": "result",
-      "title": "数据规模：1k 到 3m 都能训练出可用的控制",
-      "claim": "从千级到百万级数据，Canny 边缘条件都能学会",
-      "bullets": ["1k / 10k / 50k / 500k / 3m 五档对照", "数据少也能收敛，数据多更稳"],
-      "evidence": [{"page": 25, "kind": "text", "ref": "Figure 22",
-                    "quote": "We show the Canny-edge-based ControlNet trained on different experimental settings with various dataset size."}],
-      "notes": "回答“要多少数据”：作者的结论是千级就够用，更多数据主要换成更稳定的控制质量。"
-    },
-    {
-      "id": 10,
-      "type": "result",
-      "title": "消融：零卷积优于“把条件拼进输入通道”",
-      "claim": "对照 Stability 官方 depth-to-image 式的加通道做法",
-      "bullets": ["同 CFG、同采样器、同默认 prompt", "只改条件注入方式"],
-      "evidence": [{"page": 24, "kind": "text", "ref": "Figure 20",
-                    "quote": "We compare the ControlNet structure with a standard method that Stable Diffusion uses as default way to add conditions to diffusion models."}],
-      "notes": "这组对照控制了采样器和 prompt，差别只在注入方式，结论是零卷积这条支路更干净。"
-    },
-    {
-      "id": 11,
-      "type": "limitation",
-      "title": "边界：语义识别错了，强 prompt 也救不回来",
-      "claim": "当输入图的语义被误判，负面效果难以消除",
-      "bullets": ["图 28 给出失败案例", "作者把它写进 Limitation 小节"],
-      "evidence": [{"page": 10, "kind": "text", "ref": "Section 5",
-                    "quote": "when the semantic interpretation is wrong, the model may have difficulty to generate correct contents"}],
-      "notes": "如果评审问弱点，就指这一段：控制图本身被看错时，模型会在错误语义上一路错下去，提示词只能部分缓解。"
-    },
-    {
-      "id": 12,
-      "type": "summary",
-      "title": "一页带走：问题、做法、证据、边界",
-      "claim": "零卷积把条件支路接进冻结骨干，小数据也能学会结构控制",
-      "bullets": ["条件注入不破坏预训练能力", "成本可控，可从个人设备起步", "边界：语义错判难以纠正"],
-      "evidence": [{"page": 1, "kind": "text", "ref": "Abstract",
-                    "quote": "The ControlNet learns task-specific conditions in an end-to-end way, and the learning is robust even when the training dataset is small (< 50k)."}],
-      "notes": "收尾用一句话复述贡献，再留一个开放问题：突然收敛的机制仍未被解释，可以作为后续工作的切入点。"
+     "page": 1,
+     "kind": "text",
+     "ref": "Abstract",
+     "quote": "We present a neural network structure, ControlNet, to control pretrained large"
     }
-  ]
+   ],
+   "notes": "开场先定性：这不是新的扩散模型，而是在已有 SD 上外挂一条可训练的条件通路。全篇按问题、做法、证据、边界四段走，留两分钟提问。"
+  },
+  {
+   "id": 2,
+   "type": "question",
+   "title": "问题：prompt 能描述风格，却说不清空间结构",
+   "claim": "论文要回答：能否让预训练扩散模型接受结构化条件输入",
+   "bullets": [
+    "prompt 控制难以精确指定边缘、姿态或分割",
+    "特定任务的数据量常常不足 100k"
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "text",
+     "ref": "Introduction",
+     "quote": "does this prompt-based control satisfy our needs?"
+    }
+   ],
+   "notes": "先抛出痛点：用户能写出好看的 prompt，但没法说清“手要抬到什么角度”。这里对应作者第一条观察——专用数据往往比 LAION-5B 小几个数量级。"
+  },
+  {
+   "id": 3,
+   "type": "method",
+   "title": "做法：锁定副本 + 零卷积，起手等价于恒等映射",
+   "claim": "把网络块复制成可训练副本，用零卷积接回，初始时不扰动原模型",
+   "bullets": [
+    "零卷积是 1×1 卷积，权重与偏置初始化为 0",
+    "首步输入输出与原网络一致，原能力被完整保留"
+   ],
+   "evidence": [
+    {
+     "page": 5,
+     "kind": "text",
+     "ref": "Section 3.1",
+     "quote": "The capability, functionality, and result quality of any neural network block is perfectly preserved"
+    }
+   ],
+   "notes": "这页讲设计动机：直接加层会让预训练特征漂移，作者用零初始化把新支路在起点处变成“透明”的，再让它逐步长出来。"
+  },
+  {
+   "id": 4,
+   "type": "method",
+   "title": "落到 Stable Diffusion：12 个编码块 + 1 个中间块",
+   "claim": "把 ControlNet 接到 U-Net 每一级，输出加回 skip connection 与中间块",
+   "bullets": [
+    "4 个分辨率（64×64 / 32×32 / 16×16 / 8×8），每级 3 块",
+    "原权重冻结，省去原编码器一半梯度计算"
+   ],
+   "evidence": [
+    {
+     "page": 7,
+     "kind": "text",
+     "ref": "Section 3.2",
+     "quote": "we use ControlNet to create the trainable copy of the 12 encoding blocks and 1 middle block of Stable Diffusion"
+    }
+   ],
+   "notes": "讲清“加在哪”：13 个块、每级 3 个、四个分辨率。冻结原权重不只省显存，也让训练规模更接近微调而不是重训。"
+  },
+  {
+   "id": 5,
+   "type": "figure",
+   "title": "结构总览：零卷积把条件支路接进任意网络块",
+   "claim": "条件 c 经零卷积加到 y 上，主干是锁定的副本",
+   "bullets": [
+    "x、y 是深度特征，“+” 表示逐元素相加"
+   ],
+   "caption": "Figure 2 (p.5)：ControlNet 如何把控制支路接到任意网络块；零卷积为 1×1 卷积，权重与偏置初始化为 0。",
+   "image": "figs/page5-05.png",
+   "evidence": [
+    {
+     "page": 5,
+     "kind": "figure",
+     "ref": "Figure 2",
+     "quote": "The “zero convolution” is an 1 × 1 convolution layer with both weight and bias initialized as zeros."
+    }
+   ],
+   "notes": "指着图讲：左半是原始块，右半复制出可训练副本，c 走两条零卷积再加回去。图是论文第 5 页原页截图，便于对照原文。"
+  },
+  {
+   "id": 6,
+   "type": "result",
+   "title": "训练开销：显存 +23%，单步时间 +34%",
+   "claim": "只训练副本，让可控化的增量成本保持在几十个百分点以内",
+   "bullets": [
+    "单个 A100 40G 上实测",
+    "原编码器不需要梯度计算"
+   ],
+   "evidence": [
+    {
+     "page": 7,
+     "kind": "text",
+     "ref": "Section 3.2",
+     "quote": "Training a stable diffusion model with ControlNet requires only about 23% more GPU memory and 34% more time in each training iteration"
+    }
+   ],
+   "notes": "被问“成本高不高”就用这组数回：比全量微调便宜，比 LoRA 重一些；注意原文的测试条件是单张 A100 PCIe 40G。"
+  },
+  {
+   "id": 7,
+   "type": "result",
+   "title": "小算力：断开 decoder 1–4，训练提速约 1.6 倍",
+   "claim": "只接 middle block 先把控制学会，再逐步接回全部连接",
+   "bullets": [
+    "RTX 3070TI 笔记本 GPU 上测",
+    "收敛后把断开的连接接回做继续训练"
+   ],
+   "evidence": [
+    {
+     "page": 7,
+     "kind": "text",
+     "ref": "Section 3.4",
+     "quote": "disconnecting the link to decoder 1,2,3,4 and only connecting the middle block can improve the training speed by about a factor of 1.6"
+    }
+   ],
+   "notes": "这是给个人设备准备的省算力技巧：先砍掉高分辨率连接，等模型“入门”了再接回去继续练。"
+  },
+  {
+   "id": 8,
+   "type": "result",
+   "title": "现象：零卷积带来“突然收敛”",
+   "claim": "训练早期就保持出图质量，某一时刻模型突然学会跟随条件",
+   "bullets": [
+    "同 prompt、CFG 9.0、学习率 1e-5、AdamW",
+    "从 100 到 12000 step 的对比观察"
+   ],
+   "evidence": [
+    {
+     "page": 25,
+     "kind": "text",
+     "ref": "Figure 21",
+     "quote": "At a certain point of training step, the model suddenly learns to adapt to the input conditions."
+    }
+   ],
+   "notes": "作者没给理论解释，只报告了现象：前期一直在画“好看但与条件无关”的图，某个 step 之后突然对条件敏感。适合作为开放问题讨论。"
+  },
+  {
+   "id": 9,
+   "type": "result",
+   "title": "数据规模：1k 到 3m 都能训练出可用的控制",
+   "claim": "从千级到百万级数据，Canny 边缘条件都能学会",
+   "bullets": [
+    "1k / 10k / 50k / 500k / 3m 五档对照",
+    "数据少也能收敛，数据多更稳"
+   ],
+   "evidence": [
+    {
+     "page": 25,
+     "kind": "text",
+     "ref": "Figure 22",
+     "quote": "We show the Canny-edge-based ControlNet trained on different experimental settings with various dataset size."
+    }
+   ],
+   "notes": "回答“要多少数据”：作者的结论是千级就够用，更多数据主要换成更稳定的控制质量。"
+  },
+  {
+   "id": 10,
+   "type": "result",
+   "title": "消融：零卷积优于“把条件拼进输入通道”",
+   "claim": "对照 Stability 官方 depth-to-image 式的加通道做法",
+   "bullets": [
+    "同 CFG、同采样器、同默认 prompt",
+    "只改条件注入方式"
+   ],
+   "evidence": [
+    {
+     "page": 24,
+     "kind": "text",
+     "ref": "Figure 20",
+     "quote": "We compare the ControlNet structure with a standard method that Stable Diffusion uses as default way to add conditions to diffusion models."
+    }
+   ],
+   "notes": "这组对照控制了采样器和 prompt，差别只在注入方式，结论是零卷积这条支路更干净。"
+  },
+  {
+   "id": 11,
+   "type": "limitation",
+   "title": "边界：语义识别错了，强 prompt 也救不回来",
+   "claim": "当输入图的语义被误判，负面效果难以消除",
+   "bullets": [
+    "图 28 给出失败案例",
+    "作者把它写进 Limitation 小节"
+   ],
+   "evidence": [
+    {
+     "page": 10,
+     "kind": "text",
+     "ref": "Section 5",
+     "quote": "when the semantic interpretation is wrong, the model may have difficulty to generate correct contents"
+    }
+   ],
+   "notes": "如果评审问弱点，就指这一段：控制图本身被看错时，模型会在错误语义上一路错下去，提示词只能部分缓解。"
+  },
+  {
+   "id": 12,
+   "type": "summary",
+   "title": "一页带走：问题、做法、证据、边界",
+   "claim": "零卷积把条件支路接进冻结骨干，小数据也能学会结构控制",
+   "bullets": [
+    "条件注入不破坏预训练能力",
+    "成本可控，可从个人设备起步",
+    "边界：语义错判难以纠正"
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "text",
+     "ref": "Abstract",
+     "quote": "The ControlNet learns task-specific conditions in an end-to-end way, and the learning is robust even when the training dataset is small (< 50k)."
+    }
+   ],
+   "notes": "收尾用一句话复述贡献，再留一个开放问题：突然收敛的机制仍未被解释，可以作为后续工作的切入点。"
+  }
+ ]
 }

@@ -1,0 +1,120 @@
+{
+ "ok": true,
+ "pdf": "/app/output_fake/preview/slides.pdf",
+ "deck": "/app/output_fake/slides.pptx",
+ "backend": "pypdf",
+ "page_count": 8,
+ "deck_slides": 8,
+ "per_page": [
+  {
+   "page": 1,
+   "chars": 141,
+   "title_expected": "Synthetic Layout Adaptation for Academic",
+   "title_found": true,
+   "text_sample": "Synthetic Layout Adaptation for Academic Synthetic Layout Adaptation for Academic ????•????????????? ???????????? ? outline_draft.py ???? p1 "
+  },
+  {
+   "page": 2,
+   "chars": 60,
+   "title_expected": "汇报路线",
+   "title_found": false,
+   "text_sample": "???? ???? ????????????? ?????????? ?????? ???????? ???????? "
+  },
+  {
+   "page": 3,
+   "chars": 164,
+   "title_expected": "研究问题",
+   "title_found": false,
+   "text_sample": "???? ???? Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout adaptation method for academic Synthetic Layout Adaptation for "
+  },
+  {
+   "page": 4,
+   "chars": 119,
+   "title_expected": "方法：Method",
+   "title_found": false,
+   "text_sample": "???Method ???Method We rebuild each slide from a structured outline and keep the target master unchanged. Section 2 p3 "
+  },
+  {
+   "page": 5,
+   "chars": 110,
+   "title_expected": "关键结果",
+   "title_found": false,
+   "text_sample": "???? ???? 2 Method Our approach scores the placeholder types of every target layout before placing a page. p3 "
+  },
+  {
+   "page": 6,
+   "chars": 88,
+   "title_expected": "关键结果",
+   "title_found": false,
+   "text_sample": "???? ???? 3 Results The method achieves 92.4% layout fidelity on 18 synthetic decks. p4 "
+  },
+  {
+   "page": 7,
+   "chars": 107,
+   "title_expected": "局限与边界",
+   "title_found": false,
+   "text_sample": "????? ????? 4 Limitations However, the current checker cannot verify visual balance or reading comfort. p5 "
+  },
+  {
+   "page": 8,
+   "chars": 101,
+   "title_expected": "一句话带走",
+   "title_found": false,
+   "text_sample": "????? ????? 5 Conclusion We conclude that template faithful migration is feasible and measurable. p6 "
+  }
+ ],
+ "errors": [],
+ "warnings": [
+  "R2 page 2 title not found in PDF text: '汇报路线'",
+  "R2 page 3 title not found in PDF text: '研究问题'",
+  "R2 page 4 title not found in PDF text: '方法：Method'",
+  "R2 page 5 title not found in PDF text: '关键结果'",
+  "R2 page 6 title not found in PDF text: '关键结果'",
+  "R2 page 7 title not found in PDF text: '局限与边界'",
+  "R2 page 8 title not found in PDF text: '一句话带走'",
+  "R2 only 1/8 titles found — PDF text may be glyph outlines or font encoding is incomplete",
+  "R3 theme font(s) not present in PDF: Calibri",
+  "R3 PDF fonts not declared by theme (possible substitution): Helvetica"
+ ],
+ "fonts": {
+  "pdf_fonts": [
+   "Helvetica"
+  ],
+  "theme_fonts": [
+   "Calibri"
+  ],
+  "theme_fonts_not_in_pdf": [
+   "Calibri"
+  ],
+  "pdf_fonts_not_in_theme": [
+   "Helvetica"
+  ]
+ },
+ "images": {
+  "deck_per_slide": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "pdf_per_page": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "title_check": {
+  "checked": 8,
+  "found": 1
+ },
+ "example_note": "由测试替身渲染器产生的 render_check.json（8/8 页；中文标题在替身 PDF 中不可检索，标题提示为 1/8）；只展示字段结构，不是真实 Office 渲染证据。"
+}

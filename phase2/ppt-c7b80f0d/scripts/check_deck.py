@@ -49,9 +49,13 @@ def main():
     ap.add_argument("--deck", required=True)
     ap.add_argument("--outline", required=True)
     ap.add_argument("--ground", required=True)
+    ap.add_argument("--paper-ground", default="",
+                    help="可选：论文 ground；C4 数字可追溯同时搜论文全文（迁移页 source=paper）")
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview-dir", default="")
     ap.add_argument("--evidence-map", default="")
+    ap.add_argument("--expected-slides", type=int, default=None,
+                    help="编辑后页数会变（drop/move），用它给出期望页数；不给就按 outline 的页数比")
     args = ap.parse_args()
 
     try:
@@ -60,9 +64,15 @@ def main():
         print("PPTX_UNAVAILABLE:", e)
         sys.exit(4)
 
-    outline = json.load(open(args.outline, encoding="utf-8"))
-    ground = json.load(open(args.ground, encoding="utf-8"))
+    outline = json.load(open(args.outline, encoding="utf-8-sig"))
+    ground = json.load(open(args.ground, encoding="utf-8-sig"))
     paper = " ".join(norm(p["text"]) for p in ground["pages"])
+    if args.paper_ground and os.path.exists(args.paper_ground):
+        try:
+            pg = json.load(open(args.paper_ground, encoding="utf-8-sig"))
+            paper += " " + " ".join(norm(p["text"]) for p in pg.get("pages", []))
+        except Exception:  # noqa: BLE001
+            pass
 
     errors, warnings = [], []
     stats = {"slides": 0, "with_notes": 0, "numbers": 0, "traceable": 0, "untraceable": [],
@@ -76,9 +86,11 @@ def main():
         sys.exit(4)
 
     slides = list(prs.slides)
+    outline_slides = outline.get("slides", [])
     stats["slides"] = len(slides)
-    if len(slides) != len(outline.get("slides", [])):
-        errors.append("C1 slide count %d != outline %d" % (len(slides), len(outline.get("slides", []))))
+    expected = args.expected_slides if args.expected_slides is not None else len(outline.get("slides", []))
+    if len(slides) != expected:
+        errors.append("C1 slide count %d != expected %d" % (len(slides), expected))
     limit = outline.get("slide_limit")
     if isinstance(limit, int) and len(slides) > limit:
         errors.append("C6 slide count %d > slide_limit %d" % (len(slides), limit))
@@ -126,7 +138,14 @@ def main():
             ov = len(ng & grams(visible)) / max(1, len(ng))
             stats["max_notes_overlap"] = max(stats["max_notes_overlap"], ov)
             if ov > 0.35:
-                errors.append("C5 slide %d notes overlap %.2f" % (i, ov))
+                origin = ""
+                if i - 1 < len(outline_slides):
+                    origin = (outline_slides[i - 1].get("source") or {}).get("notes_origin", "")
+                if origin == "source":
+                    warnings.append("C5 slide %d keeps verbatim source notes (overlap %.2f); "
+                                    "allowed for migrated pages" % (i, ov))
+                else:
+                    errors.append("C5 slide %d notes overlap %.2f" % (i, ov))
         # 数字
         for tok in NUM.findall(visible):
             stats["numbers"] += 1
@@ -137,7 +156,9 @@ def main():
                 stats["untraceable"].append({"slide": i, "token": tok})
                 errors.append("C4 slide %d number %r not in paper" % (i, tok))
         per_slide.append({"slide": i, "title": title, "chars": len(visible),
-                          "notes_chars": len(notes), "has_notes": bool(notes.strip())})
+                          "notes_chars": len(notes), "has_notes": bool(notes.strip()),
+                          "notes_origin": ((outline_slides[i - 1].get("source") or {}).get("notes_origin", "")
+                                           if i - 1 < len(outline_slides) else "")})
 
     # C7 预览与映射
     if args.preview_dir:

@@ -1,0 +1,69 @@
+{
+ "deck": "/app/output/slides.pptx",
+ "slide_size_in": [
+  13.333,
+  7.5
+ ],
+ "masters": 1,
+ "slides": 8,
+ "layouts_used": {
+  "Title Slide": 1,
+  "Title and Content": 7
+ },
+ "findings": [],
+ "per_slide": [
+  {
+   "slide": 1,
+   "layout": "Title Slide",
+   "shapes": 4,
+   "issues": []
+  },
+  {
+   "slide": 2,
+   "layout": "Title and Content",
+   "shapes": 2,
+   "issues": []
+  },
+  {
+   "slide": 3,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 4,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 5,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 6,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 7,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  },
+  {
+   "slide": 8,
+   "layout": "Title and Content",
+   "shapes": 3,
+   "issues": []
+  }
+ ],
+ "summary": {
+  "total_issues": 0,
+  "by_code": {},
+  "severe": 0
+ }
+}

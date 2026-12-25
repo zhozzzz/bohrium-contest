@@ -1,0 +1,31 @@
+{
+ "id": "abc-123",
+ "task": "论文转 PPT 自定义契约：说明串不得镜像、自定义文件名、论文事实核对",
+ "materials": [
+  {
+   "type": "template",
+   "path": "template.pptx"
+  },
+  {
+   "type": "paper",
+   "path": "paper.pdf"
+  }
+ ],
+ "output_contract": {
+  "required_files": [
+   "renamed_deck.pptx",
+   "result.json",
+   "preview/slides.pdf",
+   "renamed_preview.pdf",
+   "outline.json",
+   "slides_evidence_map.json"
+  ],
+  "deck": "可编辑 pptx 路径",
+  "preview": "真实 PDF/PNG 预览路径",
+  "outline": "页级大纲路径",
+  "evidence_map": "页级证据映射路径",
+  "must_keep": "论文主线、数字、逐字引文、图号与来源页",
+  "foo": "未知字段说明"
+ },
+ "slide_limit": 10
+}

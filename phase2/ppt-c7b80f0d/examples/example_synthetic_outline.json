@@ -1,0 +1,142 @@
+{
+ "case_id": "paper",
+ "language": "zh",
+ "audience": "组会",
+ "slide_limit": 10,
+ "mainline": {
+  "question": "Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout adaptation method for academic",
+  "method": "We rebuild each slide from a structured outline and keep the target master unchanged.",
+  "key_result": "2 Method Our approach scores the placeholder types of every target layout before placing a page.",
+  "limitation": "4 Limitations However, the current checker cannot verify visual balance or reading comfort."
+ },
+ "slides": [
+  {
+   "id": 1,
+   "type": "title",
+   "title": "Synthetic Layout Adaptation for Academic",
+   "claim": "组会汇报·证据锚定草稿（可按需改写）",
+   "bullets": [
+    "每页附原文逐字引文与页码",
+    "由 outline_draft.py 自动起草"
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "text",
+     "quote": "Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout adaptation method for academic slide decks."
+    }
+   ],
+   "notes": "开场一句话点题：这篇论文要解决什么；提示观众后面每页都带原文出处，随时可翻原文对。"
+  },
+  {
+   "id": 2,
+   "type": "agenda",
+   "title": "汇报路线",
+   "claim": "问题—方法—关键结果—局限",
+   "bullets": [
+    "问题：论文要解决什么",
+    "方法：怎么做",
+    "结果：做到了什么",
+    "局限：哪些没说清"
+   ],
+   "evidence": [],
+   "notes": "路线页十秒带过，告诉大家后面按这条线走；不要在这页展开细节。"
+  },
+  {
+   "id": 3,
+   "type": "question",
+   "title": "研究问题",
+   "claim": "Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout adaptation method for academic",
+   "bullets": [
+    "Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout"
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "kind": "text",
+     "quote": "Synthetic Layout Adaptation for Academic Slides Abstract We propose a synthetic layout adaptation method for academic slide decks."
+    }
+   ],
+   "notes": "先把这句话念出来，然后用自己的话问一句：作者想解决的核心困难是什么。"
+  },
+  {
+   "id": 4,
+   "type": "method",
+   "title": "方法：Method",
+   "claim": "We rebuild each slide from a structured outline and keep the target master unchanged.",
+   "bullets": [],
+   "evidence": [
+    {
+     "page": 3,
+     "kind": "text",
+     "ref": "Section 2",
+     "quote": "We rebuild each slide from a structured outline and keep the target master unchanged."
+    }
+   ],
+   "notes": "先讲这一步在整条流水线里的位置，再念关键句；不要展开公式，等提问再翻原文。"
+  },
+  {
+   "id": 5,
+   "type": "result",
+   "title": "关键结果",
+   "claim": "2 Method Our approach scores the placeholder types of every target layout before placing a page.",
+   "bullets": [],
+   "evidence": [
+    {
+     "page": 3,
+     "kind": "text",
+     "quote": "2 Method Our approach scores the placeholder types of every target layout before placing a page."
+    }
+   ],
+   "notes": "先报结果再解释口径：这个数字是在什么设置下得到的、跟谁比；不要外推原文没做的实验。"
+  },
+  {
+   "id": 6,
+   "type": "result",
+   "title": "关键结果",
+   "claim": "3 Results The method achieves 92.4% layout fidelity on 18 synthetic decks.",
+   "bullets": [],
+   "evidence": [
+    {
+     "page": 4,
+     "kind": "text",
+     "quote": "3 Results The method achieves 92.4% layout fidelity on 18 synthetic decks."
+    }
+   ],
+   "notes": "先报结果再解释口径：这个数字是在什么设置下得到的、跟谁比；不要外推原文没做的实验。"
+  },
+  {
+   "id": 7,
+   "type": "limitation",
+   "title": "局限与边界",
+   "claim": "4 Limitations However, the current checker cannot verify visual balance or reading comfort.",
+   "bullets": [],
+   "evidence": [
+    {
+     "page": 5,
+     "kind": "text",
+     "quote": "4 Limitations However, the current checker cannot verify visual balance or reading comfort."
+    }
+   ],
+   "notes": "这一页讲作者自己承认或可以被质疑的边界；宁可说'原文没有交代'，也不要替作者下结论。"
+  },
+  {
+   "id": 8,
+   "type": "summary",
+   "title": "一句话带走",
+   "claim": "5 Conclusion We conclude that template faithful migration is feasible and measurable.",
+   "bullets": [],
+   "evidence": [
+    {
+     "page": 6,
+     "kind": "text",
+     "quote": "5 Conclusion We conclude that template faithful migration is feasible and measurable."
+    }
+   ],
+   "notes": "结束时只说一句话结论和一句边界；把问题留给提问环节。"
+  }
+ ],
+ "draft": true,
+ "draft_note": "auto-drafted by outline_draft.py from ground.json; rewrite claims/titles in your own words if time allows",
+ "example_note": "合成论文的 8 页示意大纲（来自 --fresh 自动草稿，仅作接口示例；正式提交请按论文手写/改写 claim、证据与备注）。"
+}

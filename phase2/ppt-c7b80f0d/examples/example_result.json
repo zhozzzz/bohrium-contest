@@ -1,34 +1,242 @@
 {
- "case_id": "demo-controlnet-2023",
+ "case_id": "abc-123",
  "status": "partial",
- "slide_count": 12,
+ "slide_count": 8,
  "artifacts": {
   "deck_pptx": "/app/output/slides.pptx",
   "preview_pdf": null,
   "preview_png": [],
   "evidence_map_json": "/app/output/slides_evidence_map.json",
   "evidence_map_csv": "/app/output/slides_evidence_map.csv",
-  "outline": "/app/work/outline.json"
+  "outline": "/app/work/outline.json",
+  "template": "/input/template.pptx",
+  "starting_deck": null,
+  "layout_report": "/app/output/layout_report.json",
+  "template_inheritance": "/app/output/template_inheritance.json",
+  "template_report": "/app/output/template_report.json",
+  "case": "/input/case.json",
+  "paper_pdf": "/input/paper.pdf"
  },
  "render": {
   "pdf": null,
   "png": [],
   "engine": null,
-  "unavailable_reason": "soffice_not_found"
- },
- "selfcheck": {
-  "outline_lint": "PASS",
-  "quotes": "12/12",
-  "numbers": "40/40",
-  "evidence_slides": "11/11",
-  "check_deck": "PASS",
-  "notes": "12/12"
+  "unavailable_reason": "office_backend_not_found"
  },
  "uncertainty": [
-  "示例运行环境没有 LibreOffice，未生成 PDF/PNG 预览（status=partial）；装有 office-renderer 的评测环境会补出预览"
+  {
+   "category": "run_failed",
+   "detail": "office preview not rendered: office_backend_not_found"
+  },
+  {
+   "category": "cannot_judge",
+   "detail": "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对"
+  },
+  {
+   "category": "material_missing",
+   "detail": "required_files missing: preview/slides.pdf, renamed_preview.pdf"
+  },
+  {
+   "category": "cannot_judge",
+   "detail": "output_contract key 'foo' has no concrete result value; see output_contract"
+  }
  ],
  "change_log": [
-  "build_deck: slides=12 template=True deck=False",
-  "finalize_result: merged outline_lint/check_deck selfcheck"
- ]
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input/template.pptx; pdf from case hint: /input/paper.pdf; mode=generate template=/input/template.pptx deck=None pdf=/input/paper.pdf; reusing existing outline (not overwritten; use --fresh to rebuild the default outline): /app/work/outline.json; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); outline_lint rc=0; build_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "deck_sha256": "9ecff10da9a75a9d4fcae1dbc1e782cce1d3ae767c71ae3c1cbb4134e5cd9ec8",
+ "slide_size_in": [
+  13.333,
+  7.5
+ ],
+ "stage": "finalized",
+ "selfcheck": {
+  "outline_lint": "PASS",
+  "quotes": "7/7",
+  "numbers": "6/6",
+  "evidence_slides": "6/7",
+  "check_deck": "PASS",
+  "notes": "8/8",
+  "layout_audit": {
+   "severe": 0,
+   "total": 0,
+   "by_code": {}
+  },
+  "template_inheritance": "PASS"
+ },
+ "selfcheck_warnings": {
+  "outline_lint": [],
+  "check_deck": [
+   "C7 preview files not found in /app/output/preview"
+  ],
+  "render_check": []
+ },
+ "status_reasons": [
+  "render.pdf missing (office_backend_not_found)"
+ ],
+ "sources": {
+  "mode": "generate",
+  "discovered": [
+   "template from case hint: /input\\template.pptx",
+   "pdf from case hint: /input\\paper.pdf",
+   "mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf",
+   "reusing existing outline (not overwritten; use --fresh to rebuild the default outline): /app/work/outline.json",
+   "preview PDF not produced; render_check skipped (see result.render.unavailable_reason)",
+   "outline_lint rc=0",
+   "build_deck rc=0",
+   "check_deck rc=0",
+   "pptx_probe rc=0",
+   "layout_audit rc=0",
+   "template_inheritance rc=0"
+  ],
+  "inputs": [
+   {
+    "role": "case",
+    "path": "/input/case.json",
+    "bytes": 702,
+    "sha256": "37956a24b427e585a35d85ab94cd6f1852d1085eabe71a68d2c744574fa3dfc6"
+   },
+   {
+    "role": "paper_pdf",
+    "path": "/input/paper.pdf",
+    "bytes": 4388,
+    "sha256": "91137f26c3202277a2dca28a5a120479424a4c0cfe9f7e8b041a23469d6c119a"
+   },
+   {
+    "role": "template",
+    "path": "/input/template.pptx",
+    "bytes": 27391,
+    "sha256": "9d20d99b0ca08d2c2b39eaff6eaa9de7bff19b340a0471830f3efaef00d99c9e"
+   }
+  ],
+  "renderer": null,
+  "versions": {
+   "python": "3.12.14",
+   "python-pptx": "1.0.2",
+   "pypdf": "6.21.4"
+  }
+ },
+ "uncertainty_by_category": {
+  "material_missing": [
+   "required_files missing: preview/slides.pdf, renamed_preview.pdf"
+  ],
+  "cannot_judge": [
+   "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对",
+   "output_contract key 'foo' has no concrete result value; see output_contract"
+  ],
+  "run_failed": [
+   "office preview not rendered: office_backend_not_found"
+  ]
+ },
+ "deliverables": [
+  {
+   "field": "deck_pptx",
+   "path": "/app/output/slides.pptx"
+  },
+  {
+   "field": "evidence_map_json",
+   "path": "/app/output/slides_evidence_map.json"
+  },
+  {
+   "field": "evidence_map_csv",
+   "path": "/app/output/slides_evidence_map.csv"
+  },
+  {
+   "field": "outline",
+   "path": "/app/work/outline.json"
+  },
+  {
+   "field": "template",
+   "path": "/input/template.pptx"
+  },
+  {
+   "field": "layout_report",
+   "path": "/app/output/layout_report.json"
+  },
+  {
+   "field": "template_inheritance",
+   "path": "/app/output/template_inheritance.json"
+  },
+  {
+   "field": "template_report",
+   "path": "/app/output/template_report.json"
+  },
+  {
+   "field": "case",
+   "path": "/input/case.json"
+  },
+  {
+   "field": "paper_pdf",
+   "path": "/input/paper.pdf"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/renamed_deck.pptx"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/result.json"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/outline.json"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/slides_evidence_map.json"
+  }
+ ],
+ "output_contract": {
+  "required_files": [
+   "renamed_deck.pptx",
+   "result.json",
+   "preview/slides.pdf",
+   "renamed_preview.pdf",
+   "outline.json",
+   "slides_evidence_map.json"
+  ],
+  "deck": "可编辑 pptx 路径",
+  "preview": "真实 PDF/PNG 预览路径",
+  "outline": "页级大纲路径",
+  "evidence_map": "页级证据映射路径",
+  "must_keep": "论文主线、数字、逐字引文、图号与来源页",
+  "foo": "未知字段说明"
+ },
+ "required_files": [
+  "renamed_deck.pptx",
+  "result.json",
+  "outline.json",
+  "slides_evidence_map.json"
+ ],
+ "missing_required_files": [
+  "preview/slides.pdf",
+  "renamed_preview.pdf"
+ ],
+ "deck": "renamed_deck.pptx",
+ "preview": null,
+ "outline": "outline.json",
+ "evidence_map": "slides_evidence_map.json",
+ "must_keep": {
+  "paper_pdf": "/input/paper.pdf",
+  "paper_pages": 6,
+  "slides": 8,
+  "notes_pages": 8,
+  "evidence_slides": "6/7",
+  "quotes": "7/7",
+  "numbers": "6/6",
+  "figures": 0,
+  "tables": 0,
+  "template_inheritance": "PASS",
+  "render_check": null
+ },
+ "foo": null,
+ "output_contract_notes": [
+  "unknown output_contract key 'foo' set to null (no concrete result value)"
+ ],
+ "change_records": [
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input/template.pptx; pdf from case hint: /input/paper.pdf; mode=generate template=/input/template.pptx deck=None pdf=/input/paper.pdf; reusing existing outline (not overwritten; use --fresh to rebuild the default outline): /app/work/outline.json; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); outline_lint rc=0; build_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "example_note": "合成案例的真实 result.json（无 Office 后端，status=partial）：顶层 deck 指向真实 renamed_deck.pptx，preview=null，missing_required_files 如实列缺失 PDF；must_keep 结构化；路径已脱敏为 /app 与 /input。"
 }
