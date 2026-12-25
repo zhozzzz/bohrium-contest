@@ -1,81 +1,61 @@
 #!/usr/bin/env python3
-"""run.py — 零参数一条命令：找数据 → 起草 rules.json（默认规则 + 列启发式）→ clean → verify_clean → result.json。
+"""run.py — v3 一条命令（revision2 安全版）。
+
+Step 0: 读 case.json / task.md / 数据字典 / cleaning workorder / 分指标 unit-QC；
+        按 materials / workorder / 字典字段匹配选目标表；绝不静默拿第一个 CSV。
+再:     只把有来源的规则写进 rules.json（默认关闭 IQR/自动去重/填补）→
+        clean.py → verify_clean.py → run_all.py 写真实的 result.json。
 
 用法（最简）:
-  python scripts/run.py                                 # 自动找 /input 下的 csv/tsv
+  python scripts/run.py
   python scripts/run.py --input /input --out /app/output --work /app/work
-  python scripts/run.py --data raw.csv --rules my_rules.json     # 用自己写好的规则
-产物（/app/output）: cleaned.csv、cleaning_log.json、row_changes.csv、dq_report.json/.md、manifest.json、clean_check.json、result.json
-自动起草的规则（写 /app/work/rules.json，可改后再跑）:
-  * 基础：assets/default_rules.json（缺失记号、未检出记号、哨兵值 -999/-9999/9999/-99、低检出限按缺失）
-  * dedup_key：列名像 id/编号/样本/样品/sample 的第一列（没有就不设，仍去全行重复）
-  * units：某列同时出现两种以上质量浓度单位（mg/L、μg/L、g/L、ng/mL…）时，取出现最多的为单位 target，并按换算因子建表
+  python scripts/run.py --data raw.csv --rules my_rules.json
+
+退出码: 0 success；3 找不到可用数据表/输入缺失；6 partial（结果已落盘）。
 """
 import argparse
-import glob
 import json
 import os
-import re
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import case_rules  # noqa: E402
 import dataio  # noqa: E402
-import cleanlib  # noqa: E402
-
-ID_RE = re.compile(r"(^|[_ ])(id|no\.?|编号|序号|样本|样品|sample)", re.I)
-CANON = {  # 质量浓度换算到 mg/L 的因子；同一族才建 units 表
-    "mg/l": 1.0, "g/l": 1000.0, "μg/l": 1e-3, "ug/l": 1e-3, "µg/l": 1e-3, "mcg/l": 1e-3,
-    "ng/ml": 1e-3, "ng/l": 1e-6, "μg/ml": 1.0, "ug/ml": 1.0, "µg/ml": 1.0, "mg/ml": 1000.0, "g/ml": 1e6,
-}
 
 
-def run(cmd):
-    env = dict(os.environ)
-    env["PYTHONIOENCODING"] = "utf-8"
-    p = subprocess.run([sys.executable] + cmd, capture_output=True, env=env)
-    sys.stdout.write((p.stdout or b"").decode("utf-8", "replace"))
-    if p.returncode != 0:
-        sys.stderr.write((p.stderr or b"").decode("utf-8", "replace")[-2000:])
-    return p.returncode
+def _read_json(path):
+    try:
+        return json.loads(dataio.read_text(path)[0].lstrip("\ufeff"))
+    except Exception:  # noqa: BLE001
+        return {}
 
 
-def find(pattern, root):
-    if not root or not os.path.isdir(root):
-        return None
-    hits = sorted(glob.glob(os.path.join(root, pattern)) + glob.glob(os.path.join(root, "*", pattern)) +
-                  glob.glob(os.path.join(root, "*", "*", pattern)))
-    return hits[0] if hits else None
-
-
-def draft_rules(data):
-    base = json.load(open(os.path.join(HERE, "..", "assets", "default_rules.json"), encoding="utf-8-sig"))
-    tab = dataio.load_table(data)
-    cols, rows = tab["columns"], tab["rows"]
-    notes = []
-    for c in cols:
-        if ID_RE.search(c) and c not in base["dedup_key"]:
-            base["dedup_key"] = [c]
-            notes.append("dedup_key=%s" % c)
-            break
-    for c in cols:
-        units = {}
-        for r in rows:
-            v = r.get(c, "")
-            if not str(v).strip():
-                continue
-            _n, u = cleanlib.parse_number(v)
-            if u:
-                units[u] = units.get(u, 0) + 1
-        if len(units) < 2:
-            continue
-        if all(u.lower() in CANON for u in units):
-            target = max(units, key=lambda u: units[u])
-            base["units"][c] = {"target": target,
-                                "factors": {u: round(CANON[u.lower()] / CANON[target.lower()], 9) for u in units}}
-            notes.append("units[%s]: %s -> %s" % (c, sorted(units), target))
-    return base, notes, cols
+def _write_skeleton(out_dir, preflight, case, rules_path=None, stage="preflight"):
+    os.makedirs(out_dir, exist_ok=True)
+    case_id = preflight.get("case_id")
+    if case_id is None and isinstance(case, dict):
+        case_id = case.get("case_id") or case.get("id")
+    sources = dict(preflight.get("sources") or {})
+    if rules_path and os.path.isfile(rules_path):
+        sources["rules"] = {"path": os.path.abspath(rules_path),
+                            "sha256": case_rules._sha256_file(rules_path)}
+    skeleton = {
+        "case_id": case_id,
+        "status": "partial",
+        "stage": stage,
+        "selected_table": preflight.get("selected_table"),
+        "artifacts": {},
+        "uncertainty": preflight.get("uncertainty") or [],
+        "sources": sources,
+        "output_contract": (case or {}).get("output_contract") if isinstance(case, dict) else None,
+        "change_log": ["skeleton written by run.py v3 (partial; safe fallback)"],
+    }
+    tmp = os.path.join(out_dir, "result.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(skeleton, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, os.path.join(out_dir, "result.json"))
 
 
 def main():
@@ -85,32 +65,107 @@ def main():
     ap.add_argument("--rules", default="")
     ap.add_argument("--key", default="")
     ap.add_argument("--case", default="")
+    ap.add_argument("--task", default="")
     ap.add_argument("--out", default="/app/output")
     ap.add_argument("--work", default="/app/work")
     args = ap.parse_args()
 
-    data = args.data or find("*.csv", args.input) or find("*.tsv", args.input)
-    if not data or not os.path.exists(data):
-        print("NO_DATA: 没找到数据文件（可传 --data）")
-        sys.exit(3)
-    case = args.case or (os.path.join(args.input, "case.json") if os.path.exists(os.path.join(args.input, "case.json")) else "")
     os.makedirs(args.work, exist_ok=True)
+    os.makedirs(args.out, exist_ok=True)
+    input_dir = os.path.abspath(args.input)
+    case_path = args.case or (os.path.join(input_dir, "case.json") if os.path.isfile(os.path.join(input_dir, "case.json")) else None)
+    task_path = args.task or (os.path.join(input_dir, "task.md") if os.path.isfile(os.path.join(input_dir, "task.md")) else None)
 
-    rules = args.rules
-    if not rules:
-        rules = os.path.join(args.work, "rules.json")
-        if not os.path.exists(rules):
-            base, notes, cols = draft_rules(data)
-            json.dump(base, open(rules, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-            print("draft_rules: cols=%d dedup_key=%s units=%s" % (len(cols), base.get("dedup_key"), list(base.get("units", {}))))
-            for n in notes:
-                print("  -", n)
-            print("  -> 规则写在 %s（可改后再跑同一条命令）" % rules)
+    try:
+        pre = case_rules.build(input_dir, case_path=case_path, task_path=task_path,
+                               explicit_rules_path=args.rules or None)
+    except Exception as e:  # noqa: BLE001
+        pre = {"rules": {}, "selected_table": None,
+               "preflight": {"case_id": None, "selected_table": None,
+                             "uncertainty": [{"category": "run_failed", "detail": "preflight failed: %s" % e}],
+                             "force_partial": True,
+                             "sources": {}},
+               "force_partial": True}
+    case = _read_json(case_path) if case_path and os.path.isfile(case_path) else {}
+    preflight = pre.get("preflight") or {}
+    selected = os.path.abspath(args.data) if args.data else pre.get("selected_table")
 
-    c = run([os.path.join(HERE, "run_all.py"), "--data", data, "--out", args.out, "--work", args.work,
-             "--rules", rules] + (["--key", args.key] if args.key else []) + (["--case", case] if case else []))
-    print("run: data=%s rules=%s -> %s (rc=%d)" % (os.path.basename(data), os.path.basename(rules), args.out, c))
-    sys.exit(c)
+    if args.data:
+        selected = os.path.abspath(args.data)
+        if not os.path.exists(selected):
+            preflight.setdefault("selection", {})["method"] = "cli --data (manual override)"
+            preflight.setdefault("uncertainty", []).append(
+                {"category": "material_missing", "detail": "cli --data 不存在: %s" % selected})
+            preflight["force_partial"] = True
+        elif pre.get("selected_table") and os.path.abspath(pre.get("selected_table")) == selected:
+            preflight.setdefault("selection", {})["method"] = "cli --data (matches preflight selection)"
+        else:
+            preflight.setdefault("selection", {})["method"] = "cli --data (manual override)"
+            preflight.setdefault("uncertainty", []).append(
+                {"category": "cannot_judge", "detail": "目标表由 cli --data 手动指定，未使用自动选表结果。"})
+            preflight["force_partial"] = True
+    if not selected or not os.path.exists(selected):
+        preflight.setdefault("uncertainty", []).append(
+            {"category": "material_missing", "detail": "未找到可用的目标数据表；不外推、不拿字典表硬洗。"})
+        preflight["force_partial"] = True
+        preflight["selected_table"] = None
+        _write_skeleton(args.out, preflight, case, stage="no_data_table")
+        json.dump(preflight, open(os.path.join(args.work, "preflight.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=1)
+        print("NO_DATA_TABLE: 未找到可用数据表（候选见 preflight.json）；已写 partial 骨架。")
+        sys.exit(3)
+
+    preflight["selected_table"] = selected
+    # 规则：显式 --rules > 复用 work/rules.json > preflight 自动起草
+    rules_path = args.rules
+    if not rules_path:
+        rules_path = os.path.join(args.work, "rules.json")
+        if not os.path.exists(rules_path):
+            with open(rules_path, "w", encoding="utf-8") as f:
+                json.dump(pre.get("rules") or {}, f, ensure_ascii=False, indent=1)
+            print("rules: 由 case/字典/workorder 起草 -> %s" % rules_path)
+            print("       dedup_enabled=%s dedup_key=%s outlier_iqr_k=%s impute=%s" % (
+                (pre.get("rules") or {}).get("dedup_enabled"),
+                (pre.get("rules") or {}).get("dedup_key"),
+                (pre.get("rules") or {}).get("outlier_iqr_k"),
+                (pre.get("rules") or {}).get("impute_policy")))
+        else:
+            print("rules: 复用 %s（已存在；如要按新 case 重起草请删除它）" % rules_path)
+    if args.key:
+        # --key 是显式用户命令；写进本次使用的 rules 副本，避免改 --rules 原文件
+        with open(rules_path, encoding="utf-8-sig") as f:
+            rr = json.load(f)
+        rr["dedup_key"] = [x.strip() for x in args.key.split(",") if x.strip()]
+        rr["dedup_enabled"] = True
+        rr.setdefault("rule_sources", {})["dedup"] = "cli --key (manual override)"
+        key_rules = os.path.join(args.work, "rules_with_key.json")
+        with open(key_rules, "w", encoding="utf-8") as f:
+            json.dump(rr, f, ensure_ascii=False, indent=1)
+        rules_path = key_rules
+
+    # 安全骨架：clean/run_all 异常时至少这个 partial result 在
+    _write_skeleton(args.out, preflight, case, rules_path=rules_path, stage="preflight")
+    json.dump(preflight, open(os.path.join(args.work, "preflight.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+
+    cmd = [os.path.join(HERE, "run_all.py"), "--data", selected, "--out", args.out,
+           "--work", args.work, "--rules", rules_path]
+    if args.key:
+        cmd += ["--key", args.key]
+    if case_path and os.path.isfile(case_path):
+        cmd += ["--case", case_path]
+    cmd += ["--preflight", os.path.join(args.work, "preflight.json")]
+    print("run: data=%s rules=%s method=%s" % (os.path.basename(selected), os.path.basename(rules_path),
+                                               (preflight.get("selection") or {}).get("method")))
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    p = subprocess.run([sys.executable] + cmd, env=env)
+    if p.returncode != 0:
+        # 若 run_all 已写更完整 partial result，保留它；否则骨架仍在
+        if not os.path.exists(os.path.join(args.out, "result.json")):
+            _write_skeleton(args.out, preflight, case, rules_path=rules_path, stage="run_failed")
+        print("run: partial/failed rc=%d；result 已落盘（status 见 result.json）。" % p.returncode)
+    sys.exit(p.returncode)
 
 
 if __name__ == "__main__":

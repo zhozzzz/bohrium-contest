@@ -1,111 +1,145 @@
 ---
 name: auditable-data-cleaning
-description: 按外置规则清洗科研数据表并留下可复核的记录：读表（CSV/TSV/SQLite，编码回退）→ 逐格规则（缺失码/未检测/低于检出限/哨兵值、单位换算+映射表、日期转 ISO、物理上下限、大小写与分类映射、四舍五入）→ 异常值只标记不删除（Tukey 1.5×IQR）→ 去重（全行重复 + 主键近似重复，保留最完整行并说明）→ cleaned.csv + cleaning_log.json + row_changes.csv + dq_report.json/md + manifest.json → 独立复核（行数核对、哨兵清零、日志可追、报告数字自洽、类型/列结构、原文件未改、去重彻底、上下限）→ result.json。适用于"科研数据清洗与处理 / 数据质量报告 / 字段级规则与可复现流水线"类任务。
+description: revision2 安全版科研数据清洗（详细参考）：读 case/task/字典/workorder 与 per-metric unit-QC；选目标表；只执行有来源的规则；默认不 IQR、不自动去重、不填补；逐格 before/after/action/reason/rule_source；契约真值 result.json。
 ---
 
-# 科研数据清洗（规则外置 + 逐格可追版）
+# 科研数据清洗（v3 详细参考）
 
-把一张脏表变成**能直接进下游统计**的干净表，同时做到：**每个被改动的格子都能查到 before/after/action/reason；报告里的每个数字都能从 cleaned.csv 与日志重算出来。**
+把一张脏表变成**能直接进下游统计**的干净表，同时做到：**每个被改动的格子都能查到 before/after/action/reason/rule_source；报告里的每个数字都能从 cleaned.csv 与日志重算出来。**
+本参考是 `SKILL.md` 的展开。`SKILL.md` 的 Step 0 是强制入口；本文件给出手工核对/改规则的细节。
 
-三条纪律：**不覆盖原文件；不静默改数（每格变动都记账）；规则不写死在代码里（外置 rules.json，可审阅、可复跑）。**
+## 0. 适用、红线与运行时
 
-## 0. 适用与不适用
+- 适用：CSV/TSV/SQLite 表格的缺失/无效值登记、按字典的单位/格式修复、显式去重/QC、字段级质量报告、可复跑流水线。
+- 不适用：统计检验与建模、没有来源的统计推断/填补、图表美化、数据库运维、实验设计、论文写作。
+- 运行时：`/input/case.json`、`/input/task.md`、`/input/` 下数据与材料；工作 `/app/work`；产物 `/app/output`。
 
-- 适用：CSV/TSV/SQLite 表格的清洗——缺失/未检测/低于检出限/哨兵值、单位与日期格式、上下限、大小写与分类口径、异常值标记、重复记录、字段级质量报告、可复跑清单。
-- 不适用：统计检验与建模（用另一个 Skill）、图表美化、数据库运维与权限治理、实验设计、论文写作。
-- 运行时：`/input/case.json`、`/input/task.md`、`/input/` 下待清洗数据；工作 `/app/work`；产物 `/app/output`。
+**revision2 红线**：`task.md` 明确要求“已发表汇总表转录 + 存储/编码故障 + 字典 + 分指标 unit/QC + 显式 cleaning workorder”，
+并明确 **Do not infer population statistics or impute missing/invalid source values**。
+因此 v3 默认 `sentinels=[]`、`dedup_key=[]`、`dedup_enabled=false`、`outlier_iqr_k=null`、
+`impute_policy=none`、`lod_policy=keep`、`date_convert=auto`；
+不做 IQR 总体推断、不做均值/中位数/众数填补；哨兵/去重/单位/上下限/QC 只有在 workorder/字典显式给出时才执行。
+数值格未命中规则时原样保留；字典的 `missing_code`/sentinel 只作用于该列。
 
-## 1. 硬规则
+## 1. Step 0：选表和读规则
 
-1. **规则外置**：所有判据在 `rules.json`（缺失码、未检测码、哨兵值、`<LOD` 策略、单位映射、上下限、大小写/分类映射、去重键、保留策略、IQR 系数、小数位），脚本不含硬编码数据特例。
-2. **逐格留痕**：每个动作写 `{row, field, before, after, action, reason}`（`cleaning_log.json` / `row_changes.csv`）。
-3. **不覆盖原文件**：`cleaned.csv` 单独输出；`manifest.json` 记输入 sha256、规则 sha256、脚本 sha256、时间、Python 版本。
-4. **不静默删**：全行重复与主键重复分别计数并写"删了哪一行、保留哪一行、为什么"（`most_complete`：缺失最少优先，并列取原行号最小）。
-5. **异常值只标记不删除**：Tukey 1.5×IQR，写进 `flag_outlier_<列>` 与异常值上下界；是否剔除由分析者决定。
-6. **缺失分层**：录入缺失 / 未检测（ND）/ 低于检出限（`<x`）/ 哨兵（-999 等）/ 越界（超上下限）各记原因，不混为 0。
-7. **报告数字自洽**：`dq_report.json` 的数字由脚本同一份计算写出；`verify_clean.py` 从 cleaned.csv 与日志重算比对。
-8. **无法判定就要说**：未识别单位写入 `residual_issues` 与 `uncertainty`，不擅自换算。
+1. 读 `/input/case.json`、`/input/task.md`。
+2. 读数据字典（`materials` 的 `data_dictionary`/`dictionary`/字段说明）与 per-metric unit/QC。
+3. 读 cleaning workorder（`materials` 的 `cleaning_workorder`/`workorder` 或 case 内字段）。
+4. 选目标表：
+   - `case.json.materials` 角色为 `data_table`/`data` 的路径；
+   - workorder 明确点名的 `.csv/.tsv`；
+   - 排除 `dictionary`/`workorder`/`rules`/`qc` 类文件后，与字典字段匹配最多的表。
+5. 不拿第一个 CSV 当数据表；多个候选无法判定、表像字典、行数过少、字段完全不匹配 →
+   `result.json.uncertainty` 写 `cannot_judge`/`material_missing`，`status=partial`，不硬洗。
 
-## 2. 流程
+**支持的字典/workorder 形态**（不固定 schema，尽量通用）：
+- JSON：字段映射、`fields`/`columns`/`metrics` 列表、per-field `unit`/`units`/`target`/`factors`/`limits`/`qc`/`missing`/`sentinels`/`round`；
+- CSV/TSV：字段列 + 单位/目标/允许单位/QC/缺失码/哨兵/上下限列；
+- 文本/Markdown：pipe 表或 `field: 说明`；
+- workorder：JSON 或文本；识别目标表、`dedup`/`outlier`/`impute`/`unit` 的显式开关；`do not / 不要 / 不` 优先；
+- `case.json` 里 `id`/`case_id`、`materials`、`output_contract`、`workorder`、`data_dictionary`、`dictionary` 等常见键名。
 
-脚本在 `$SKILL/scripts/`（运行时通常 `/skills/weekly-skill/scripts/`）：
+## 2. 规则来源与默认值
+
+`assets/default_rules.json` 的 v3 默认：
+- `missing_tokens=["","na","n/a","nan","null","missing"]`、`not_detected_tokens=[]`（v3 默认收窄；其余记号仅字典/workorder 显式配置）；
+- `missing_tokens_by_field`/`not_detected_tokens_by_field`/`sentinels_by_field`：字典指标级规则（不污染文本列）；
+- `sentinels=[]`、`units={}`、`limits={}`、`lowercase=[]`、`categorical_map={}`、`round={}`；
+- `dedup_key=[]`、`dedup_enabled=false`、`outlier_iqr_k=null`、`impute_policy=none`；
+- `lod_policy=keep`（`<LOD` 默认原样保留；只有显式规则才 `missing`/`half`；task.md no-impute 红线强制 keep）；
+- `date_convert=auto`（只有同列混格式或显式日期规则才转 ISO；格式统一保留原串）；
+- `rule_sources={}` 由 `case_rules.py` 填入。
+
+每个规则来源写入：
+- `rules.json.rule_sources`（如 `dictionary:00_dictionary.csv row 3`、`workorder:...`、`default_rules...`）；
+- `dq_report.json.rule_sources`；
+- `cleaning_log.json` 的每个 action `rule_source`；
+- `row_changes.csv` 的 `rule_source` 列。
+
+## 3. 流程
+
+### 推荐：一条命令
 
 ```bash
-SKILL=/skills/weekly-skill          # 找不到就 find / -name clean.py
+python3 $SKILL/scripts/run.py
+python3 $SKILL/scripts/run.py --input /input --out /app/output --work /app/work
+python3 $SKILL/scripts/run.py --rules /app/work/rules.json   # 规则已编辑时复用
 ```
 
-### 一条命令版（推荐）
+`run.py`：预检 → 写 partial 骨架 result → 写 work/rules.json（已存在则复用，除非 `--rules`）→
+`run_all.py`（clean → verify → 契约真值 result）。退出码：0 success；3 无数据表/缺输入；6 partial。
+
+### 手动分步
 
 ```bash
-python $SKILL/scripts/run_all.py --data /input/raw.csv --out /app/output --work /app/work \
-    [--rules /app/work/rules.json] [--key 样品编号,采样日期] [--case /input/case.json]
+python3 $SKILL/scripts/clean.py --data data.csv --out /app/work --rules /app/work/rules.json
+python3 $SKILL/scripts/verify_clean.py --data data.csv --out /app/work --outfile /app/work/clean_check.json
 ```
 
-依次：`clean.py`（清洗 + 日志 + 报告 + manifest）→ `verify_clean.py`（独立复核）→ 整理到 out → `result.json`。
+没有 workorder/字典时：仍然可以产出 cleaned.csv，但 `run_all` 会写 `status=partial` 和 `material_missing`；
+请按上面的优先级补材料或手工补 `rules.json`，不要为了让 status 变成 success 而编造规则。
 
-### 分步版（要看中间结果或改规则）
+## 4. 清洗动作（逐格留痕）
 
-```bash
-python $SKILL/scripts/clean.py --data /input/raw.csv --out /app/work --rules /app/work/rules.json
-python $SKILL/scripts/verify_clean.py --data /input/raw.csv --out /app/work --outfile /app/work/clean_check.json
-```
-
-**没给 rules.json 时**用内置默认值（缺失码/未检测码/哨兵/`<LOD` 记缺失），并在 `dq_report.md` §5 提示"请确认上下限与去重键"。可先看 `assets/default_rules.json` 的字段含义再写自己的规则。
-
-## 3. 处理规则（摘要，详见 `assets/cleaning_rules.md`）
-
-| 类别 | 规则 | 输出 |
+| 类别 | 规则 | 触发/来源 |
 |---|---|---|
-| 文本归一 | 去零宽字符、去首尾空白、压缩内部空白 | `strip_whitespace` 动作 |
-| 缺失分层 | 空/NA/NaN… → `missing_token`；ND/未检出/未检测 → `not_detected`；`<x` → `below_lod`；-999/-9999/9999/-99 → `sentinel`；越限 → `out_of_range` | 置空 + `set_missing` 及 reason |
-| `<LOD` 策略 | 默认 `missing`；`lod_policy="half"` 时取 LOD/2 并记 `impute_lod_half` | 可切换 |
-| 数值与单位 | 解析 `数字 单位`；按 `units[列].factors` 换算到 target 并记 `convert_unit`；未知单位记 `unit_unknown` 进 `residual_issues` | 换算记录 |
-| 日期 | 多种格式（`%Y-%m-%d`、`%Y/%m/%d`、`%Y%m%d`、`%Y年%m月%d日`、`%d-%m-%Y`…）→ ISO 8601，记 `convert_date`；8 位数字只在列名像日期时才当日期 | 标准化 |
-| 上下限 | `limits[列] = [lo, hi]`（可为 null）；越界置缺失记 `out_of_range` | 物理合理性 |
-| 分类口径 | `lowercase` 列、`categorical_map`（如 male/M/男 → male） | `lowercase` / `categorical_map` |
-| 异常值 | 数值列（n≥8）Tukey 1.5×IQR；只加 `flag_outlier_<列>`（0/1），不删 | 标记列 |
-| 去重 | 先删全行重复（保留首行）；再按 `dedup_key` 删主键重复（`most_complete` 保留缺失最少行） | `drop_row` 动作 + 组清单 |
+| 文本归一 | 去零宽/空白压缩 | 默认存储/编码修复 |
+| 缺失分层 | 默认空/NA/NaN/null/missing → `missing_token`；`<x` 默认 keep；ND/哨兵/上下限越界需显式规则；字典指标级 `missing_code` 只作用于该列 | 默认收窄；其余字典/workorder |
+| 单位 | 只对字典/workorder 定义的单位真正换算；未知单位保留原串（含单位）并记 `unit_unknown` residual | 显式单位规则 |
+| 日期 | 默认 `auto`：只同列混格式才转 ISO；显式 `always`/`never` 覆盖；统一格式保留原串 | 字典日期类型/ISO 或 workorder 显式 |
+| 数字文本 | 千分位/数值文本规范化，且只在实际修复时改并记 `number_text` | 存储故障修复 |
+| 未命中数值 | 未被任何规则命中的数值格原样保留（`2.0`/`001`/`-3.0` 等）；`fmt()` 不静默改写 | v3 单元格式保全 |
+| 分类 | `lowercase`/`categorical_map` | 字典/workorder 明确 |
+| 异常值 | Tukey IQR，只加 `flag_outlier_*` 不删 | **只有**显式 `outlier_iqr_k` |
+| 去重 | 全行重复 + 主键重复，保留策略可配 | **只有**显式 dedup/workorder/字典 |
+| 四舍五入 | 按 `round` | 字典/workorder 明确 |
 
-## 4. 复核（`verify_clean.py`，只读原始数据与产出）
+不覆盖原文件、不静默删行；每个动作都写 before/after/action/reason/rule_source。
 
-| code | 查什么 | 判据 |
-|---|---|---|
-| V1 | 行数核对 | 输入 − 全行重复 − 主键重复 == cleaned.csv 行数 == 报告 rows.out |
-| V2 | 哨兵/缺失码清零 | cleaned 里不出现哨兵值、缺失 token、未检测 token、`<x` 文本 |
-| V3 | 日志可追 | 把日志的 `after` 按序落到保留行，与 cleaned.csv 逐格相等 |
-| V4 | 报告数字自洽 | 字段缺失数/缺失率、异常值数（flag 求和）、动作计数、转换计数 重算后与 dq_report 一致 |
-| V5 | 类型合规 | 数值列全可转 float 或空；flag 列只能 0/1 |
-| V6 | 列结构 | cleaned 列 == 原列（同序）+ flag 列 |
-| V7 | 行变动表一致 | row_changes.csv 行数 == actions_total |
-| V8 | 原文件未改 | 输入 sha256 == manifest.input_sha256；cleaned 不覆盖输入 |
-| V9 | 去重彻底 | cleaned 里无全行重复、无主键重复 |
-| V10 | 上下限 | 规则 limits 内列，cleaned 数值不越界 |
+## 5. 复核（`verify_clean.py`）
 
-## 5. 异常处理（写进 `uncertainty` 再继续）
+| code | 查什么 |
+|---|---|
+| V1 | 行数核对：输入 − 删全行重复 − 删主键重复 == cleaned == 报告 out |
+| V2 | 哨兵/缺失码/未检测码按列清零；`lod_policy!=keep` 时 `<LOD` 清零；keep 时允许保留 |
+| V3 | 日志 `after` 与 cleaned 逐格相等 |
+| V4 | 报告数字自洽（缺失数/缺失率/异常值数/动作计数/转换计数） |
+| V5 | 数值列与 flag 列类型 |
+| V6 | 列结构（原列同序 + flag 列） |
+| V7 | row_changes 行数 == actions_total |
+| V8 | 原文件 sha256 不变 |
+| V9 | 仅在显式启用去重时要求无全行/主键重复 |
+| V10 | 上下限 |
+| V11 | 铁闸：保留行上 before→after 的每个差异都有匹配日志链；所有 action 的 `rule_source` 非空 |
+
+## 6. 结果契约
+
+`result.json`：`case_id`、`status`、`selected_table`、`selection`、`artifacts`、`rows`、`action_counts`、
+`selfcheck`、`uncertainty`（按 `material_missing`/`cannot_judge`/`run_failed` 三类）、`uncertainty_by_category`、
+`change_log`、`output_contract`（原样保留）、`required_files`（真实存在）、`missing_required_files`、`must_keep`（结构化真实值）、
+`sources`（输入/case/task/字典/workorder/rules/脚本路径+sha256）、`output_contract_notes`。
+
+- **顶层绝不抄 `output_contract` 的说明串**。
+- 已知契约键（如 `cleaned_data`/`quality_report`/`audit`/`rules`/`manifest`）映射到真实产物，优先映射到 `required_files` 里复制出的同名文件；认不出的键写 `null` 并在 `output_contract_notes` 说明。
+- `required_files` 非默认命名（含子目录 `.csv/.json/.md`）从真实产物复制补齐；缺失写 `missing_required_files` 并 `status=partial`。
+- `must_keep` 包含：输入/输出行数、删除行数、动作数、规则数、去重/IQR/填补策略、报告自洽、required_files 是否齐全。
+- 结果中不写官方分数、不冒充官方运行结果。
+
+## 7. 异常处理（写 `uncertainty` 再继续）
 
 | 情况 | 处置 |
 |---|---|
-| 编码不是 UTF-8（GBK/GB18030） | `dataio.read_text` 依次试 utf-8-sig → utf-8 → gbk → latin-1，并在 `dq_report.input.encoding` 写明 |
-| 分隔符是 `;`/tab/`\|` | `dataio` 嗅探；仍不对就手动另存为 CSV 再跑 |
-| 日期被当数字（如 `2026/3/2` 被拆成 2026 与 `/3/2`） | 先判日期再判数值（`clean.py` 已按此顺序）；8 位数字仅日期列名才当日期 |
-| 单位不在映射表 | 不换算，保留数值，记 `unit_unknown` → `residual_issues` + `uncertainty` |
-| 上下限未知 | 不填 `limits`（默认不判越界），在 `uncertainty` 提示"需人工确认物理上下限" |
-| 去重键缺失/不唯一 | `--key` 与 `rules.dedup_key` 二选一；键列不在表中会给 `WARN unknown dedup key columns` 并忽略 |
-| 小样本（n<8） | 不做 IQR 异常值标记（`flag_outlier_` 列不出现） |
-| 某列 IQR=0（大量同值） | 跳过该列异常值标记，避免误标 |
-| 表太大（>10 万行） | 逐格日志会较大；可先在 `rules` 里不加 `lowercase` 等非必要动作 |
-| SQLite 多表 | `dataio.load_table(path, table)`；清洗入口默认取第一张表，需多表时先导出 CSV |
+| 缺 case/task/字典/workorder | 各自 `material_missing`；仍可清洗但 `partial` |
+| 多候选/像字典/行数过少/字段不匹配 | `cannot_judge`；不要硬洗/不要报 success |
+| 编码不是 UTF-8 | `dataio` 依次试 utf-8-sig/utf-8/gbk/latin-1，报告编码 |
+| 单位未知 | 记 `unit_unknown` 与 residual；不换 |
+| 去重/IQR/填补要求与红线冲突 | 不做未授权推断；写 uncertainty/partial |
+| clean/verify 失败 | `run.py` 先写骨架；`run_all` 写 `partial` 或非零退出码，结果落盘 |
+| 表中文本/数值混排 | 保留原文或按规则记动作，不静默改 |
 
-## 6. 交付清单
+## 8. 本地验证边界
 
-`cleaned.csv`（原列 + `flag_outlier_*`）、`cleaning_log.json`、`row_changes.csv`、`dq_report.json`、`dq_report.md`、
-`manifest.json`、`clean_check.json`、`result.json`（case_id / status / artifacts / rows / action_counts / selfcheck / uncertainty / change_log）。
-
-## 7. 自查清单
-
-- [ ] 每个被改的格子都有 before/after/action/reason？原文件 sha256 没变？
-- [ ] 缺失分原因了吗（录入缺失 / 未检测 / `<LOD` / 哨兵 / 越界）？没有把 ND 当 0？
-- [ ] 重复删了哪行、留了哪行、为什么，写得出来吗？
-- [ ] 异常值是"标记"而不是"悄悄删掉"？
-- [ ] 报告里的数字与 cleaned.csv 对得上（`clean_check.json` `ok=true`）？
-- [ ] 规则都在 rules.json 里、没有针对某份数据的硬编码特例？
+`SUBMISSION.md` 的 A/B 表来自本地合成 revision2 风格案例（含 `00_dictionary.csv`、`data.csv`、workorder、GBK 编码、
+混写单位、`1,000`、`-999`、`NA`、重复行、极端值）；**不是平台固定案例，也不是官方分数**。
+它只证明 v3 在当前合成场景下能选对表、只做授权规则、输出契约真值与 partial 语义。

@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sys
 import datetime
 
@@ -30,6 +31,24 @@ import dataio  # noqa: E402
 
 CELL_ACTIONS = ("strip_whitespace", "set_missing", "impute_lod_half", "convert_unit", "convert_date",
                 "number_text", "lowercase", "categorical_map", "round", "unit_unknown")
+
+DATE_SHAPES = [
+    ("iso_dash", re.compile(r"^\d{4}-\d{1,2}-\d{1,2}(?:[T ].*)?$")),
+    ("slash", re.compile(r"^\d{4}/\d{1,2}/\d{1,2}(?:[ T].*)?$")),
+    ("dot", re.compile(r"^\d{4}\.\d{1,2}\.\d{1,2}(?:[ T].*)?$")),
+    ("compact", re.compile(r"^\d{8}$")),
+    ("dmy", re.compile(r"^\d{1,2}[-/]\d{1,2}[-/]\d{4}$")),
+    ("cjk", re.compile(r"^\d{4}年\d{1,2}月\d{1,2}日$")),
+]
+
+
+def date_shape(s):
+    """返回日期字符串的形态；用于判断“同列混格式才转 ISO”。"""
+    t = str(s).strip()
+    for name, pat in DATE_SHAPES:
+        if pat.match(t):
+            return name
+    return None
 
 
 def sha256_file(p):
@@ -65,29 +84,103 @@ def main():
                 rules[k] = v
     if args.key:
         rules["dedup_key"] = [x.strip() for x in args.key.split(",") if x.strip()]
+        rules["dedup_enabled"] = True
     key_cols = [c for c in rules.get("dedup_key", []) if c in cols]
     unknown_key = [c for c in rules.get("dedup_key", []) if c not in cols]
     if unknown_key:
         print("WARN unknown dedup key columns:", unknown_key)
+    dedup_enabled = bool(rules.get("dedup_enabled", bool(rules.get("dedup_key"))))
+    rule_sources = rules.get("rule_sources", {}) or {}
 
     os.makedirs(args.out, exist_ok=True)
     miss_tokens = {str(x).strip().lower() for x in rules.get("missing_tokens", [])}
     nd_tokens = {str(x).strip().lower() for x in rules.get("not_detected_tokens", [])}
     sentinels = {float(x) for x in rules.get("sentinels", [])}
-    lod_policy = rules.get("lod_policy", "missing")
+    miss_by_field = {k: {str(x).strip().lower() for x in v} for k, v in (rules.get("missing_tokens_by_field", {}) or {}).items()}
+    nd_by_field = {k: {str(x).strip().lower() for x in v} for k, v in (rules.get("not_detected_tokens_by_field", {}) or {}).items()}
+    sent_by_field = {k: {float(x) for x in v} for k, v in (rules.get("sentinels_by_field", {}) or {}).items()}
+    lod_policy = rules.get("lod_policy", "keep")
     units_cfg = rules.get("units", {})
     limits_cfg = rules.get("limits", {})
     lowercase_cols = set(rules.get("lowercase", []))
     cat_map = rules.get("categorical_map", {})
     round_cfg = rules.get("round", {})
+    # 日期：默认 auto = 只有同列混用多种日期形态才转 ISO；显式 always/never 覆盖
+    date_rule = rules.get("date_convert", "auto")
+    date_by_field = rules.get("date_convert_by_field", {}) or {}
+    date_shapes = {}
+    for c in cols:
+        shapes = set()
+        for r in rows:
+            tv = cleanlib.norm_text(r.get(c))
+            if tv:
+                sh = date_shape(tv)
+                if sh:
+                    shapes.add(sh)
+        date_shapes[c] = shapes
+    date_convert_cols = {}
+    for c in cols:
+        mode = date_by_field.get(c, date_rule.get(c, date_rule.get("default", "auto")) if isinstance(date_rule, dict) else date_rule)
+        if mode == "always":
+            date_convert_cols[c] = True
+        elif mode in ("never", "keep", False):
+            date_convert_cols[c] = False
+        else:
+            date_convert_cols[c] = len(date_shapes.get(c, set())) >= 2
 
     actions = []
     per_field = {c: {"by_reason": {}, "n_changed_cells": 0, "n_unit_unknown": 0} for c in cols}
     conversions = {"unit": 0, "date": 0, "number_text": 0, "lod_half": 0}
     residual = []
+    residual_by_field = {}
+
+    def _source_for_raw(action, field, reason=""):
+        """给出动作对应的规则来源（workorder/字典/默认值）。"""
+        if action == "flag_outlier":
+            return rule_sources.get("outlier", "")
+        if action == "drop_row":
+            return rule_sources.get("dedup", "")
+        if action == "set_missing":
+            if reason.startswith("sentinel"):
+                d = rule_sources.get("sentinels_by_field", {})
+                return (d.get(field, "") if isinstance(d, dict) else "") or rule_sources.get("sentinels", "")
+            if reason.startswith("missing_token"):
+                d = rule_sources.get("missing_tokens_by_field", {})
+                return (d.get(field, "") if isinstance(d, dict) else "") or rule_sources.get("missing_tokens", "")
+            if reason.startswith("not_detected"):
+                d = rule_sources.get("not_detected_tokens_by_field", {})
+                return (d.get(field, "") if isinstance(d, dict) else "") or rule_sources.get("not_detected_tokens", "")
+            if reason.startswith("below_lod"):
+                return rule_sources.get("lod_policy", "")
+            if reason.startswith("out_of_range"):
+                d = rule_sources.get("limits", {})
+                return d.get(field, "") if isinstance(d, dict) else ""
+            return rule_sources.get("missing", "")
+        if action in ("convert_unit", "unit_unknown"):
+            d = rule_sources.get("units", {})
+            return d.get(field, "") if isinstance(d, dict) else ""
+        if action == "convert_date":
+            d = rule_sources.get("date_by_field", {})
+            return (d.get(field, "") if isinstance(d, dict) else "") or rule_sources.get("date", "")
+        if action == "number_text":
+            return rule_sources.get("number_text", "default: number-text repair")
+        if action == "strip_whitespace":
+            return rule_sources.get("strip_whitespace", "default: whitespace/zero-width repair")
+        if action in ("lowercase", "categorical_map", "round"):
+            key = {"lowercase": "lowercase", "categorical_map": "categorical_map", "round": "round"}[action]
+            d = rule_sources.get(key, {})
+            return d.get(field, "") if isinstance(d, dict) else rule_sources.get(key, "")
+        if action == "impute_lod_half":
+            return rule_sources.get("lod_policy", "")
+        return rule_sources.get("defaults", "")
+
+    def source_for(action, field, reason=""):
+        # 铁律：任何 action 的 rule_source 都必须非空；未知来源也显式标 default:<action>
+        return _source_for_raw(action, field, reason) or ("default:%s" % action)
 
     def log(i, field, before, after, action, reason):
-        actions.append({"row": i, "field": field, "before": before, "after": after, "action": action, "reason": reason})
+        actions.append({"row": i, "field": field, "before": before, "after": after, "action": action,
+                        "reason": reason, "rule_source": source_for(action, field, reason)})
         if field in per_field and action in CELL_ACTIONS:
             per_field[field]["n_changed_cells"] += 1
             per_field[field]["by_reason"][action] = per_field[field]["by_reason"].get(action, 0) + 1
@@ -105,11 +198,14 @@ def main():
             if cell == "":
                 out[c] = ""
                 continue
-            if low in miss_tokens:
+            miss_set = miss_tokens | miss_by_field.get(c, set())
+            nd_set = nd_tokens | nd_by_field.get(c, set())
+            sent_set = sentinels | sent_by_field.get(c, set())
+            if low in miss_set:
                 out[c] = ""
                 log(i, c, cell, "", "set_missing", "missing_token:%s" % low)
                 continue
-            if low in nd_tokens:
+            if low in nd_set:
                 out[c] = ""
                 log(i, c, cell, "", "set_missing", "not_detected:%s" % low)
                 continue
@@ -120,51 +216,73 @@ def main():
                     out[c] = cleanlib.fmt(v)
                     log(i, c, cell, out[c], "impute_lod_half", "below_lod:<%g" % lod_val)
                     conversions["lod_half"] += 1
-                else:
+                elif lod_policy == "missing":
                     out[c] = ""
                     log(i, c, cell, "", "set_missing", "below_lod:<%g" % lod_val)
+                else:
+                    # v3 默认 keep：<LOD 原样保留，不擅自改编
+                    out[c] = cell
                 continue
             d = cleanlib.parse_date(cell, c)
             if d is not None:
-                out[c] = d
-                if d != cell:
-                    log(i, c, cell, d, "convert_date", "->ISO 8601")
-                    conversions["date"] += 1
+                if date_convert_cols.get(c, False):
+                    out[c] = d
+                    if d != cell:
+                        log(i, c, cell, d, "convert_date", "->ISO 8601")
+                        conversions["date"] += 1
+                else:
+                    # 未授权/格式统一：保留原字符串
+                    out[c] = cell
                 continue
             num, unit = cleanlib.parse_number(cell)
             if num is not None:
-                if num in sentinels:
+                if num in sent_set:
                     out[c] = ""
                     log(i, c, cell, "", "set_missing", "sentinel:%g" % num)
                     continue
                 val = num
+                changed_by_rule = False
+                current_value = cell
                 if unit is not None:
                     cfg = units_cfg.get(c)
                     if cfg and unit == cfg.get("target"):
-                        pass  # 已是目标单位：不算换算，也不记日志
+                        pass  # 已是目标单位：不是换算；保留原字符串
                     elif cfg and unit in cfg.get("factors", {}):
                         val = num * float(cfg["factors"][unit])
                         log(i, c, cell, cleanlib.fmt(val), "convert_unit",
                             "%s -> %s (x%g)" % (unit, cfg.get("target", ""), float(cfg["factors"][unit])))
                         conversions["unit"] += 1
+                        changed_by_rule = True
+                        current_value = cleanlib.fmt(val)
                     else:
-                        log(i, c, cell, cleanlib.fmt(num), "unit_unknown", "unit %r not in rules" % unit)
+                        # 未知单位：保留原字符串（含单位），只做按列汇总的 residual；不静默删单位
                         per_field[c]["n_unit_unknown"] += 1
                         residual.append({"row": i, "field": c, "issue": "unit_unknown:%s" % unit})
-                if cell != cleanlib.fmt(num) and unit is None and not cleanlib.NUM_RE.match(cell):
+                        residual_by_field[c] = residual_by_field.get(c, 0) + 1
+                        out[c] = cell
+                        continue
+                if unit is None and cell != cleanlib.fmt(num) and not cleanlib.NUM_RE.match(cell):
                     log(i, c, cell, cleanlib.fmt(num), "number_text", "numeric text normalised")
                     conversions["number_text"] += 1
+                    changed_by_rule = True
+                    current_value = cleanlib.fmt(num)
                 lim = limits_cfg.get(c)
                 if lim:
                     lo, hi = lim[0], lim[1] if len(lim) > 1 else None
                     bad = (lo is not None and val < lo) or (hi is not None and val > hi)
                     if bad:
                         out[c] = ""
-                        log(i, c, cell, "", "set_missing", "out_of_range:[%s,%s]" % (lo, hi))
+                        log(i, c, current_value, "", "set_missing", "out_of_range:[%s,%s]" % (lo, hi))
                         continue
                 if c in round_cfg:
+                    old_val = val
                     val = round(val, int(round_cfg[c]))
-                out[c] = cleanlib.fmt(val)
+                    if old_val != val:
+                        log(i, c, current_value, cleanlib.fmt(val), "round", "round to %s decimals" % round_cfg[c])
+                        changed_by_rule = True
+                        current_value = cleanlib.fmt(val)
+                # 未命中任何规则时保留原字符串（"2.0"/"001"/"12 mg/L" 等不静默改写）
+                out[c] = current_value if changed_by_rule else cell
             else:
                 # 文本：小写化 / 分类映射（规则列），否则保留原文
                 if c in lowercase_cols:
@@ -182,78 +300,86 @@ def main():
         cleaned.append(out)
 
     # ---------- 异常值标记（Tukey IQR，组内不做分组；只标记不删） ----------
-    k_iqr = float(rules.get("outlier_iqr_k", 1.5))
+    raw_k_iqr = rules.get("outlier_iqr_k")
     flag_cols = []
     outlier_rows = {}
-    for c in cols:
-        vals = []
-        for idx, r in enumerate(cleaned):
-            v = dataio.to_float(r.get(c))
-            if v is not None:
-                vals.append((idx, v))
-        if len(vals) < 8:
-            continue
-        xs = [v for _, v in vals]
-        q1, q3 = cleanlib.quantile(xs, 0.25), cleanlib.quantile(xs, 0.75)
-        iqr = q3 - q1
-        if iqr <= 0:
-            continue
-        lo, hi = q1 - k_iqr * iqr, q3 + k_iqr * iqr
-        fc = "flag_outlier_" + c
-        flag_cols.append(fc)
-        n_out = 0
-        for idx, v in vals:
-            flag = 1 if (v < lo or v > hi) else 0
-            cleaned[idx][fc] = str(flag)
-            if flag:
-                n_out += 1
-                actions.append({"row": idx, "field": fc, "before": "", "after": "1", "action": "flag_outlier",
-                                "reason": "Tukey 1.5*IQR [%.6g, %.6g]" % (lo, hi)})
-        outlier_rows[c] = {"q1": q1, "q3": q3, "lower": lo, "upper": hi, "n_outliers": n_out}
-        for idx in range(len(cleaned)):
-            cleaned[idx].setdefault(fc, "0")
+    # v3：只有显式给出 outlier_iqr_k（来自 workorder/字典）才做 IQR；默认 None 不推断
+    if raw_k_iqr not in (None, "", 0, False, 0.0):
+        k_iqr = float(raw_k_iqr)
+        for c in cols:
+            vals = []
+            for idx, r in enumerate(cleaned):
+                v = dataio.to_float(r.get(c))
+                if v is not None:
+                    vals.append((idx, v))
+            if len(vals) < 8:
+                continue
+            xs = [v for _, v in vals]
+            q1, q3 = cleanlib.quantile(xs, 0.25), cleanlib.quantile(xs, 0.75)
+            iqr = q3 - q1
+            if iqr <= 0:
+                continue
+            lo, hi = q1 - k_iqr * iqr, q3 + k_iqr * iqr
+            fc = "flag_outlier_" + c
+            flag_cols.append(fc)
+            n_out = 0
+            for idx, v in vals:
+                flag = 1 if (v < lo or v > hi) else 0
+                cleaned[idx][fc] = str(flag)
+                if flag:
+                    n_out += 1
+                    actions.append({"row": idx, "field": fc, "before": "", "after": "1", "action": "flag_outlier",
+                                    "reason": "Tukey %.3g*IQR [%.6g, %.6g]" % (k_iqr, lo, hi),
+                                    "rule_source": source_for("flag_outlier", fc)})
+            outlier_rows[c] = {"q1": q1, "q3": q3, "lower": lo, "upper": hi, "n_outliers": n_out}
+            for idx in range(len(cleaned)):
+                cleaned[idx].setdefault(fc, "0")
 
     # ---------- 去重 ----------
     def skey(r):
         return tuple(r.get(c, "") for c in cols)
 
-    seen = {}
     removed_exact = []
-    keep_idx = []
-    for idx, r in enumerate(cleaned):
-        k = skey(r)
-        if k in seen:
-            removed_exact.append(idx)
-            actions.append({"row": idx, "field": "*", "before": "", "after": "", "action": "drop_row",
-                            "reason": "exact_duplicate_of_row_%d" % seen[k]})
-        else:
-            seen[k] = idx
-            keep_idx.append(idx)
-
     removed_key = []
     key_groups = []
-    if key_cols:
-        groups = {}
-        for idx in keep_idx:
-            kk = tuple(cleaned[idx].get(c, "") for c in key_cols)
-            groups.setdefault(kk, []).append(idx)
-        for kk, idxs in groups.items():
-            if len(idxs) < 2:
-                continue
-            if rules.get("dedup_keep") == "first":
-                best = idxs[0]
-            else:  # most_complete：缺失最少的行；并列取原行号最小
-                def n_miss(ii):
-                    return sum(1 for c in cols if cleaned[ii].get(c, "") == "")
-                best = sorted(idxs, key=lambda ii: (n_miss(ii), ii))[0]
-            for ii in idxs:
-                if ii != best:
-                    removed_key.append(ii)
-                    actions.append({"row": ii, "field": "*", "before": "", "after": "", "action": "drop_row",
-                                    "reason": "key_duplicate_kept_row_%d" % best})
-            key_groups.append({"key": {c: cleaned[best].get(c, "") for c in key_cols},
-                               "rows": idxs, "kept_row": best, "dropped_rows": [x for x in idxs if x != best]})
-        keep_idx = [idx for idx in keep_idx if idx not in set(removed_key)]
+    keep_idx = list(range(len(cleaned)))
+    if dedup_enabled:
+        seen = {}
+        keep_idx = []
+        for idx, r in enumerate(cleaned):
+            k = skey(r)
+            if k in seen:
+                removed_exact.append(idx)
+                actions.append({"row": idx, "field": "*", "before": "", "after": "", "action": "drop_row",
+                                "reason": "exact_duplicate_of_row_%d" % seen[k],
+                                "rule_source": source_for("drop_row", "*")})
+            else:
+                seen[k] = idx
+                keep_idx.append(idx)
+
+        if key_cols:
+            groups = {}
+            for idx in keep_idx:
+                kk = tuple(cleaned[idx].get(c, "") for c in key_cols)
+                groups.setdefault(kk, []).append(idx)
+            for kk, idxs in groups.items():
+                if len(idxs) < 2:
+                    continue
+                if rules.get("dedup_keep") == "first":
+                    best = idxs[0]
+                else:  # most_complete：缺失最少的行；并列取原行号最小
+                    def n_miss(ii):
+                        return sum(1 for c in cols if cleaned[ii].get(c, "") == "")
+                    best = sorted(idxs, key=lambda ii: (n_miss(ii), ii))[0]
+                for ii in idxs:
+                    if ii != best:
+                        removed_key.append(ii)
+                        actions.append({"row": ii, "field": "*", "before": "", "after": "", "action": "drop_row",
+                                        "reason": "key_duplicate_kept_row_%d" % best,
+                                        "rule_source": source_for("drop_row", "*")})
+                key_groups.append({"key": {c: cleaned[best].get(c, "") for c in key_cols},
+                                   "rows": idxs, "kept_row": best, "dropped_rows": [x for x in idxs if x != best]})
+            keep_idx = [idx for idx in keep_idx if idx not in set(removed_key)]
 
     # ---------- 写 cleaned.csv ----------
     out_cols = cols + flag_cols
@@ -264,7 +390,7 @@ def main():
             w.writerow({k: cleaned[idx].get(k, "") for k in out_cols})
 
     with open(os.path.join(args.out, "row_changes.csv"), "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=["row", "field", "before", "after", "action", "reason"])
+        w = csv.DictWriter(f, fieldnames=["row", "field", "before", "after", "action", "reason", "rule_source"])
         w.writeheader()
         for a in actions:
             w.writerow(a)
@@ -298,13 +424,19 @@ def main():
                     "removed_key_duplicate": len(removed_key),
                     "check": rows_in - len(removed_exact) - len(removed_key) == len(keep_idx)},
            "fields": fields_rep,
-           "dedup": {"key_columns": key_cols, "keep": rules.get("dedup_keep"),
+           "dedup": {"enabled": dedup_enabled, "key_columns": key_cols, "keep": rules.get("dedup_keep"),
                      "exact_duplicate_rows": removed_exact, "key_groups": key_groups,
                      "key_duplicate_rows": removed_key},
            "conversions": conversions,
            "residual_issues": residual[:200],
+           "residual_issues_by_field": residual_by_field,
            "actions_total": len(actions),
-           "action_counts": {}}
+           "action_counts": {},
+           "rule_sources": rule_sources,
+           "policy": {"dedup_enabled": dedup_enabled,
+                      "outlier_iqr_k": rules.get("outlier_iqr_k"),
+                      "impute_policy": rules.get("impute_policy", "none"),
+                      "lod_policy": lod_policy}}
     for a in actions:
         rep["action_counts"][a["action"]] = rep["action_counts"].get(a["action"], 0) + 1
     json.dump(rep, open(os.path.join(args.out, "dq_report.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -355,18 +487,24 @@ def main():
                conversions["unit"], conversions["date"], conversions["number_text"], conversions["lod_half"]),
            "- 动作总计数：%s" % json.dumps(rep["action_counts"], ensure_ascii=False), "",
            "## 4. 规则与依据", "",
-           "- 缺失：录入缺失（空/NA/NaN/…）、未检测（ND/未检出）与低于检出限（<x）分别登记原因，不混为 0",
-           "- 哨兵：%s → 缺失并记原因（避免 -999 进均值）" % sorted(sentinels),
-           "- 异常值：Tukey 1.5×IQR（上下界写入标记列与报告），**只标记不删除**，保留原始值供敏感性分析",
-           "- 去重：去重键 %s，保留策略 %s（缺失最少优先，并列取原行号最小）" % (key_cols or "（无）", rules.get("dedup_keep")),
-           "- 格式：日期统一 ISO 8601；单位按 `units` 映射表换算到目标单位并写 before/after", "",
+           "- 缺失：默认只认空/NA/NaN/null/missing；未检测/ND/哨兵等其余记号和 <LOD 处理只有字典/workorder 显式给出才启用；<LOD 默认 keep 原样保留",
+           "- 哨兵：%s → 缺失并记原因（仅当字典/workorder 显式声明；默认空）" % (sorted(sentinels) if sentinels else "未配置"),
+           "- 异常值：%s" % ("Tukey %.3g×IQR（上下界写入标记列与报告），只标记不删除" % float(rules.get("outlier_iqr_k"))
+                            if rules.get("outlier_iqr_k") not in (None, "", 0, False) else "未启用 IQR（v3 默认；只有 workorder/字典显式要求才推断）"),
+           "- 去重：%s" % ("去重键 %s，保留策略 %s（缺失最少优先，并列取原行号最小）" % (key_cols or "（无）", rules.get("dedup_keep"))
+                          if dedup_enabled else "未要求去重（保留全部行；workorder/字典显式要求才执行）"),
+           "- 格式：日期默认 auto（只有同列混格式或显式要求才转 ISO；统一格式保留原串）；单位按 `units` 映射表换算到目标单位并写 before/after", "",
            "## 5. 残余问题（需人工确认）", ""]
     if residual:
-        md.append("- 未识别单位 %d 格（前 10 条）：%s" % (len(residual), json.dumps(residual[:10], ensure_ascii=False)))
+        md.append("- 未识别单位按列汇总 %s；样例（前 10 条）：%s" % (
+            json.dumps(residual_by_field, ensure_ascii=False),
+            json.dumps(residual[:10], ensure_ascii=False)))
     else:
         md.append("- 无单位未知项")
     md += ["- 请确认：上下限（`limits`）与去重键（`dedup_key`）是否符合本数据的物理/业务口径",
-           "- 请确认：被标记的异常值是否剔除（本流程默认保留，建议做剔除/保留敏感性分析）", ""]
+           "- 请确认：被标记的异常值是否剔除（%s）" % ("本流程只标记保留，建议做敏感性分析" if rules.get("outlier_iqr_k") not in (None, "", 0, False) else "IQR 当前未启用"), ""]
+    md += ["## 6. 规则来源（rule_sources）", "", "```json",
+           json.dumps(rule_sources, ensure_ascii=False, indent=1), "```", ""]
     open(os.path.join(args.out, "dq_report.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
 
     print("clean: rows_in=%d rows_out=%d removed_exact=%d removed_key=%d actions=%d conversions=%s"

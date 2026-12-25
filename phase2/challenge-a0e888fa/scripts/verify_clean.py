@@ -13,8 +13,9 @@
   V6 列结构：cleaned 列 == 原列（同序）+ flag 列
   V7 row_changes.csv 行数 == cleaning_log.actions_total
   V8 原文件未被改动：输入 sha256 == manifest.input_sha256；输出不在输入路径
-  V9 去重彻底：cleaned 里没有全行重复，也没有去重键重复
+  V9 去重彻底（仅当规则启用去重）：cleaned 里没有全行重复，也没有去重键重复
   V10 上下限：规则 limits 内的列，cleaned 数值不越界（被置缺失的另计）
+  V11 铁闸：保留行上 before→after 的每个差异都有匹配日志链；所有 action 的 rule_source 非空
 
 退出码: 0 通过；6 有 error。
 """
@@ -72,6 +73,10 @@ def main():
     sentinels = {float(x) for x in rules.get("sentinels", [])}
     toks = {str(x).strip().lower() for x in rules.get("missing_tokens", [])} | \
            {str(x).strip().lower() for x in rules.get("not_detected_tokens", [])}
+    miss_by_field = {k: {str(x).strip().lower() for x in v} for k, v in (rules.get("missing_tokens_by_field", {}) or {}).items()}
+    nd_by_field = {k: {str(x).strip().lower() for x in v} for k, v in (rules.get("not_detected_tokens_by_field", {}) or {}).items()}
+    sent_by_field = {k: {float(x) for x in v} for k, v in (rules.get("sentinels_by_field", {}) or {}).items()}
+    lod_policy = rules.get("lod_policy", "keep")
     bad = 0
     for r in crows:
         for c in cols:
@@ -79,13 +84,14 @@ def main():
             if v == "":
                 continue
             low = v.lower()
-            if low in toks:
+            cell_toks = toks | miss_by_field.get(c, set()) | nd_by_field.get(c, set())
+            if low in cell_toks:
                 bad += 1
-            elif v.startswith("<") or v.startswith("＜"):
+            elif lod_policy != "keep" and (v.startswith("<") or v.startswith("＜")):
                 bad += 1
             else:
                 f = dataio.to_float(v)
-                if f is not None and f in sentinels:
+                if f is not None and f in (sentinels | sent_by_field.get(c, set())):
                     bad += 1
     if bad:
         errors.append("V2 %d residual sentinel/missing-token/LOD cells in cleaned.csv" % bad)
@@ -114,6 +120,56 @@ def main():
                     errors.append("V3 row %d field %s: log after=%r but cleaned=%r" % (idx, c, exp, got))
     stats["log_vs_cleaned_fields_checked"] = len(kept_idx) * len(cols)
     stats["log_vs_cleaned_mismatch"] = mism
+
+    # V11 铁闸：保留行上逐格 before→after 必须被日志链解释；任何 action 的 rule_source 非空
+    actions = log.get("actions", [])
+    by_cell = {}
+    for a in actions:
+        if a.get("action") == "drop_row":
+            continue
+        by_cell.setdefault((a.get("row"), a.get("field")), []).append(a)
+    empty_src = [a for a in actions if not str(a.get("rule_source", "")).strip()]
+    if empty_src:
+        errors.append("V11 %d actions have empty rule_source" % len(empty_src))
+    changed_checked = 0
+    changed_no_log = 0
+    chain_mismatch = 0
+    for pos, idx in enumerate(kept_idx[:len(crows)]):
+        for c in cols:
+            raw_v = str(raw_rows[idx].get(c, "")) if idx < len(raw_rows) else ""
+            out_v = str(crows[pos].get(c, ""))
+            acts = by_cell.get((idx, c), [])
+            if raw_v == out_v:
+                continue
+            changed_checked += 1
+            if not acts:
+                changed_no_log += 1
+                if changed_no_log <= 5:
+                    errors.append("V11 row %d field %s changed %r -> %r without log" % (idx, c, raw_v, out_v))
+                continue
+            cur = raw_v
+            for a in acts:
+                if str(a.get("before", "")) != cur:
+                    chain_mismatch += 1
+                    if chain_mismatch <= 5:
+                        errors.append("V11 row %d field %s log before=%r != current %r" % (
+                            idx, c, a.get("before"), cur))
+                    break
+                cur = str(a.get("after", ""))
+            else:
+                if cur != out_v:
+                    chain_mismatch += 1
+                    if chain_mismatch <= 5:
+                        errors.append("V11 row %d field %s log chain ends %r != cleaned %r" % (
+                            idx, c, cur, out_v))
+    if changed_no_log:
+        errors.append("V11 %d changed cells have no log" % changed_no_log)
+    if chain_mismatch:
+        errors.append("V11 %d changed cells have mismatched before/after chain" % chain_mismatch)
+    stats["changed_cells_checked"] = changed_checked
+    stats["changed_without_log"] = changed_no_log
+    stats["empty_rule_source_actions"] = len(empty_src)
+    stats["log_chain_mismatch"] = chain_mismatch
 
     # V4 报告数字自洽
     for c in cols:
@@ -178,7 +234,8 @@ def main():
     if os.path.abspath(args.data) == os.path.abspath(os.path.join(od, "cleaned.csv")):
         errors.append("V8 cleaned.csv overwrote input")
 
-    # V9
+    # V9（v3：只有规则显式启用去重才要求 cleaned 无重复；否则保留原始重复行是合法行为）
+    dedup_enabled = bool(rules.get("dedup_enabled", bool(rules.get("dedup_key"))))
     seen = set()
     dup_after = 0
     for r in crows:
@@ -186,20 +243,22 @@ def main():
         if k in seen:
             dup_after += 1
         seen.add(k)
-    if dup_after:
-        errors.append("V9 %d duplicate full rows remain in cleaned.csv" % dup_after)
-    keys = [c for c in rules.get("dedup_key", []) if c in cols]
-    if keys:
-        seenk = set()
-        dupk = 0
-        for r in crows:
-            k = tuple(str(r.get(c, "")) for c in keys)
-            if k in seenk:
-                dupk += 1
-            seenk.add(k)
-        if dupk:
-            errors.append("V9 %d duplicate key rows remain in cleaned.csv" % dupk)
+    if dedup_enabled:
+        if dup_after:
+            errors.append("V9 %d duplicate full rows remain in cleaned.csv" % dup_after)
+        keys = [c for c in rules.get("dedup_key", []) if c in cols]
+        if keys:
+            seenk = set()
+            dupk = 0
+            for r in crows:
+                k = tuple(str(r.get(c, "")) for c in keys)
+                if k in seenk:
+                    dupk += 1
+                seenk.add(k)
+            if dupk:
+                errors.append("V9 %d duplicate key rows remain in cleaned.csv" % dupk)
     stats["duplicate_rows_after"] = dup_after
+    stats["dedup_enabled"] = dedup_enabled
 
     # V10 上下限
     lim = rules.get("limits", {}) or {}

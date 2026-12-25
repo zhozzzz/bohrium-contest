@@ -1,10 +1,14 @@
 # 最小调用示例（合成脏数据，非平台官方案例结果）
 
+> **v3 说明**：本目录的 `example_*` 是早期 v1/v2 的示例产物，用来展示规则字段、报告格式与审计日志；
+> 其中 IQR/去重是**显式规则示例**，不是 v3 默认行为。v3 默认关闭 IQR、自动去重和填补；
+> v3 的 revision2 风格 A/B 实测见 `SUBMISSION.md` §3（本地合成，不是官方分数）。
+
 `dirty_demo.csv` 是为试跑构造的 25 行合成脏表（7 列：样品编号、采样日期、组别、性别、浓度(mg/L)、pH、备注），
 故意含：大小写/空格不一致、三种日期写法、`μg/L` 与 `mg/L` 混用、`<0.5`、`ND`、`-999`、`NA`、超上限 1500 mg/L、
 越界 pH 15.1、整行重复、主键重复（保留更完整的一行）、一个 26.0 的可疑高值。**不是官方案例答案。**
 
-## 复现
+## 早期示例的复现（v1/v2；v3 下需显式写 IQR/dedup 规则）
 
 ```bash
 python scripts/run_all.py --data work/dirty_demo.csv --rules work/rules.json --out work/out --work work/run

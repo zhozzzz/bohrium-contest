@@ -1,14 +1,22 @@
 {
-  "missing_tokens": ["", "na", "n/a", "nan", "null", "none", "-", "--", "missing", "unknown", "空"],
-  "not_detected_tokens": ["未检测", "nd", "bdl", "not detected", "未检出"],
-  "sentinels": [-999, -9999, 9999, -99],
-  "lod_policy": "missing",
+  "missing_tokens": ["", "na", "n/a", "nan", "null", "missing"],
+  "not_detected_tokens": [],
+  "missing_tokens_by_field": {},
+  "not_detected_tokens_by_field": {},
+  "sentinels_by_field": {},
+  "sentinels": [],
+  "lod_policy": "keep",
+  "date_convert": "auto",
+  "date_convert_by_field": {},
   "units": {},
   "limits": {},
   "lowercase": [],
   "categorical_map": {},
   "dedup_key": [],
   "dedup_keep": "most_complete",
-  "outlier_iqr_k": 1.5,
-  "round": {}
+  "dedup_enabled": false,
+  "outlier_iqr_k": null,
+  "round": {},
+  "impute_policy": "none",
+  "rule_sources": {}
 }
