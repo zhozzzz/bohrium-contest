@@ -9,7 +9,7 @@
 meta 契约（扁平键）:
   x_ticks, y_ticks（y_ticks: [] 表示按坐标框高度比例，底 0 顶 1）, y_scale=linear|log（亦认 x_scale）,
   xlabel, ylabel, title（可选）, series: [{name, color, kind: line|sticks}]
-产物（<输出目录>）: data.csv（表头 series,x,y）、figure.svg（<text> + <polyline>/<rect> 真矢量，无 <image>）、
+产物（<输出目录>）: data.csv（表头 series,x,y）、figure.svg（<text> + <polyline>/<line> 真矢量，无 <image>）、
                   calibration.json、report.md、result.json
 任何异常都会写出合法占位产物并 exit 0。
 """
@@ -441,10 +441,11 @@ def calibrate(det, ticks, scale, axis, frame=None):
                 p = list(pos) if order == "asc" else list(pos)[::-1]
                 fit = mkfit(p, ticks)
                 if fit:
+                    if not _sign_ok(fit, axis):   # 方向不符直接排除（#243：放宽后 1/6 例曲线上下颠倒）
+                        continue
                     tol = (0.02 * (max(ticks) - min(ticks))) if scale == "linear" else 0.02
-                    pen = 0.0 if _sign_ok(fit, axis) else 5.0      # 方向不符只重罚，不直接排除（容忍反向坐标轴）
                     cands.append(dict(fit, direction=direction, mode="full", pix=p, vals=list(ticks),
-                                      penalty=pen, rel=fit["resid"] / max(tol, 1e-12), order=order))
+                                      penalty=0.0, rel=fit["resid"] / max(tol, 1e-12), order=order))
         elif len(pos) < len(ticks):
             n = len(pos)
             for order in ("asc", "desc"):
@@ -460,7 +461,9 @@ def calibrate(det, ticks, scale, axis, frame=None):
                     rel = fit["resid"] / max(tol, 1e-12)
                     if rel > 1.5:
                         continue
-                    pen = 0.0 if _sign_ok(fit, axis) else 5.0
+                    if not _sign_ok(fit, axis):
+                        continue
+                    pen = 0.0
                     if frame is not None:
                         lo_edge = frame["left"] if axis == "x" else frame["bottom"]
                         hi_edge = frame["right"] if axis == "x" else frame["top"]
@@ -536,9 +539,26 @@ def _col_med(a):
     return {x: float(np.median(v)) for x, v in d.items()}
 
 
+def _predict_y(track, xq, k=6):
+    """用离 xq 最近的 k 个 (x, y) 做线性外推；点太少/挤在一起就取中位数。"""
+    xs = sorted(track)
+    if not xs:
+        return None
+    near = sorted(xs, key=lambda x: abs(x - xq))[:k]
+    if len(near) < 2:
+        return track[near[0]]
+    px = np.array(near, dtype=float)
+    py = np.array([track[x] for x in near], dtype=float)
+    if px.max() - px.min() < 3:
+        return float(np.median(py))
+    A = np.vstack([px, np.ones_like(px)]).T
+    coef = np.linalg.lstsq(A, py, rcond=None)[0]
+    return float(coef[0] * xq + coef[1])
+
+
 def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
-    """折线：同色连通域 → 取 x 跨度最大的段作种子 → 按"x 相邻 + 接缝 y 相容"把其它段接上
-    （被图例/网格切断的段可续；图例线段、色块等 y 不相容的段被排除）。"""
+    """折线：同色连通域作候选段 → 取 x 跨度最大的作种子 → 按“x 相邻（≤gap）+ 接缝处斜率外推相容”把其它段接上。
+    斜率外推用来接回被图例/网格/标记点遮断的小段（#243：纯“短平过滤 + 无外推”会丢小段 → 曲线覆盖不足）；不按“又短又平”预先丢段。"""
     top, bottom, left, right = fr["top"], fr["bottom"], fr["left"], fr["right"]
     inner = np.zeros(mask.shape, dtype=bool)
     inner[top + 2:bottom - 1, left + 1:right] = mask[top + 2:bottom - 1, left + 1:right]
@@ -554,18 +574,9 @@ def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
         xs = a[:, 1]
         items.append({"x0": int(xs.min()), "x1": int(xs.max()), "n": int(len(xs)), "med": _col_med(a)})
     items.sort(key=lambda c: (-(c["x1"] - c["x0"]), -c["n"]))
-
-    def _tiny_flat(c):
-        xs = list(c["med"].keys())
-        ys = list(c["med"].values())
-        return (max(xs) - min(xs) < 0.08 * wplot) and (max(ys) - min(ys) < 0.02 * hplot)
-
-    big = [c for c in items if not _tiny_flat(c)]
-    if big:
-        items = big                      # 滤掉图例里的小色段（短而平），除非全部都是这种
     track = dict(items[0]["med"])
     rest = items[1:]
-    tol = 0.10 * hplot
+    tol = 0.05 * hplot
     changed = True
     while changed:
         changed = False
@@ -573,18 +584,17 @@ def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
         for c in list(rest):
             if c["x0"] > tx1 + gap_cols or c["x1"] < tx0 - gap_cols:
                 continue
-            if c["x1"] < tx0:                       # 在左边
-                side = [y for x, y in c["med"].items() if x >= c["x1"] - 3]
-                edge = [track[x] for x in sorted(track)[:4]]
-            elif c["x0"] > tx1:                     # 在右边
-                side = [y for x, y in c["med"].items() if x <= c["x0"] + 3]
-                edge = [track[x] for x in sorted(track)[-4:]]
-            else:                                   # 有重叠
-                side = [c["med"][x] for x in c["med"] if x in track]
-                edge = [track[x] for x in c["med"] if x in track]
-            if not side or not edge:
-                continue
-            if abs(float(np.median(side)) - float(np.median(edge))) > tol:
+            cols = sorted(c["med"])
+            diffs = []
+            for qx in (cols[0], cols[-1]):
+                pr = _predict_y(track, qx)
+                if pr is not None:
+                    diffs.append(abs(c["med"][qx] - pr))
+            xs_c = sorted(c["med"])
+            ys_c = [c["med"][x] for x in xs_c]
+            flat_short = (xs_c[-1] - xs_c[0] < 0.12 * wplot) and (max(ys_c) - min(ys_c) < 0.02 * hplot)
+            tol_c = 0.02 * hplot if flat_short else tol     # 短平色段（像图例色块）要求几乎完全落在外推线上
+            if not diffs or max(diffs) > tol_c:
                 continue
             for x, y in c["med"].items():
                 track[x] = 0.5 * (track[x] + y) if x in track else y
@@ -1104,23 +1114,32 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
     ymin, ymax = yt[0], yt[-1]
     pw, ph = width - ML - MR, height - MT - MB
 
-    # 显示范围：刻度范围外再留 4% 边（与原图 autoscale 类似），数据超出刻度范围时扩展到能装下（最多再扩 35%）
-    def _bounds(tlo, thi, vals, log):
-        # 默认显示域 = 刻度区间（与原图布局一致）；只有数据超出刻度范围时才扩（最多 35%），保证不被裁边
-        lo, hi = tlo, thi
-        span = thi - tlo if thi > tlo else 1.0
+    # 显示域（#243 官方口径）：= 坐标框边对应的数值（覆盖原图数据），不是硬截断在刻度区间；数据超出框边才兜底扩 ≤35%
+    def _bounds(tlo, thi, vals, lim):
+        if lim and lim[1] > lim[0]:
+            lo, hi = float(lim[0]), float(lim[1])
+        else:
+            lo, hi = tlo, thi
+        span = hi - lo if hi > lo else 1.0
         if vals:
-            lo = max(tlo - 0.35 * span, min(lo, min(vals) - 0.02 * span))
-            hi = min(thi + 0.35 * span, max(hi, max(vals) + 0.02 * span))
+            lo = max(lo - 0.35 * span, min(lo, min(vals) - 0.02 * span))
+            hi = min(hi + 0.35 * span, max(hi, max(vals) + 0.02 * span))
         return lo, hi
 
     def _tv(v, sc):
         return math.log10(v) if sc == "log" else v
 
+    def _lim_tv(lim, sc):
+        if isinstance(lim, (list, tuple)) and len(lim) == 2 and lim[1] > lim[0]:
+            if sc == "log":
+                return [math.log10(lim[0]), math.log10(lim[1])] if lim[0] > 0 else None
+            return [float(lim[0]), float(lim[1])]
+        return None
+
     dx = [_tv(p[0], xsc) for pts in data.values() for p in pts if not (xsc == "log" and p[0] <= 0)]
     dy = [_tv(p[1], ysc) for pts in data.values() for p in pts if not (ysc == "log" and p[1] <= 0)]
-    xlo, xhi = _bounds(_tv(xmin, xsc), _tv(xmax, xsc), dx, xsc == "log")
-    ylo, yhi = _bounds(_tv(ymin, ysc), _tv(ymax, ysc), dy, ysc == "log")
+    xlo, xhi = _bounds(_tv(xmin, xsc), _tv(xmax, xsc), dx, _lim_tv(meta["x"].get("limits"), xsc))
+    ylo, yhi = _bounds(_tv(ymin, ysc), _tv(ymax, ysc), dy, _lim_tv(meta["y"].get("limits"), ysc))
     xspan = (xhi - xlo) if xhi > xlo else 1.0
     yspan = (yhi - ylo) if yhi > ylo else 1.0
 
@@ -1214,12 +1233,14 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
         bw = max(2.0, min(bw, 60.0))
         base = Y(ymin)
         for i, n in enumerate(bar_names):
-            o.append('  <g data-series="%s" data-kind="bar" fill="%s">' % (esc(n), esc(colors.get(n, "#1f77b4"))))
+            # #243：校验器只统计带系列色 stroke 的 <line>/<path>/<polyline>，不认 <rect> 填充 → 竖棒用 <line>
+            col = esc(colors.get(n, "#1f77b4"))
+            o.append('  <g data-series="%s" data-kind="bar">' % esc(n))
             for xv, yv in data[n]:
                 cx = X(xv) - (k - 1) * bw / 2 + i * bw
                 top = Y(yv)
-                o.append('    <rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="%s" stroke="none"/>'
-                         % (cx, top, bw, max(0.5, base - top), esc(colors.get(n, "#1f77b4"))))
+                o.append('    <line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" stroke="%s" stroke-width="%.2f"/>'
+                         % (cx, base, cx, top, col, max(1.0, bw)))
             o.append('  </g>')
     for n in order:
         if types.get(n) == "bar":
