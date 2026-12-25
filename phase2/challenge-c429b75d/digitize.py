@@ -539,26 +539,10 @@ def _col_med(a):
     return {x: float(np.median(v)) for x, v in d.items()}
 
 
-def _predict_y(track, xq, k=6):
-    """用离 xq 最近的 k 个 (x, y) 做线性外推；点太少/挤在一起就取中位数。"""
-    xs = sorted(track)
-    if not xs:
-        return None
-    near = sorted(xs, key=lambda x: abs(x - xq))[:k]
-    if len(near) < 2:
-        return track[near[0]]
-    px = np.array(near, dtype=float)
-    py = np.array([track[x] for x in near], dtype=float)
-    if px.max() - px.min() < 3:
-        return float(np.median(py))
-    A = np.vstack([px, np.ones_like(px)]).T
-    coef = np.linalg.lstsq(A, py, rcond=None)[0]
-    return float(coef[0] * xq + coef[1])
-
-
 def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
-    """折线：同色连通域作候选段 → 取 x 跨度最大的作种子 → 按“x 相邻（≤gap）+ 接缝处斜率外推相容”把其它段接上。
-    斜率外推用来接回被图例/网格/标记点遮断的小段（#243：纯“短平过滤 + 无外推”会丢小段 → 曲线覆盖不足）；不按“又短又平”预先丢段。"""
+    """折线：同色连通域作候选段 → x 跨度最大的段作种子 → 只向轨迹左右两侧“由近及远”生长；
+    接缝取中点 qmid，用轨迹最近 6 列与候选段最近 6 列分别向 qmid 线性外推，两侧预测差 ≤5% 框高才接
+    （短平色段——像图例色块——要求 ≤2% 框高）。中点双侧外推避免向候选段远端长距离外推而误杀真实曲线段。"""
     top, bottom, left, right = fr["top"], fr["bottom"], fr["left"], fr["right"]
     inner = np.zeros(mask.shape, dtype=bool)
     inner[top + 2:bottom - 1, left + 1:right] = mask[top + 2:bottom - 1, left + 1:right]
@@ -569,38 +553,63 @@ def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
     wplot = max(1, right - left)
     if gap_cols is None:
         gap_cols = max(8, int(0.30 * wplot))   # 图例压在绘图区里时曲线整段被挡（实测 15~25% 框宽）
+
+    def pred_from_med(med, xq):
+        xs = sorted(med)
+        if not xs:
+            return None
+        near = sorted(xs, key=lambda x: abs(x - xq))[:6]
+        if len(near) < 2:
+            return med[near[0]]
+        px = np.array(near, dtype=float)
+        py = np.array([med[x] for x in near], dtype=float)
+        if px.max() - px.min() < 3:
+            return float(np.median(py))
+        A = np.vstack([px, np.ones_like(px)]).T
+        coef = np.linalg.lstsq(A, py, rcond=None)[0]
+        return float(coef[0] * xq + coef[1])
+
     items = []
     for a in comps:
         xs = a[:, 1]
-        items.append({"x0": int(xs.min()), "x1": int(xs.max()), "n": int(len(xs)), "med": _col_med(a)})
+        med = _col_med(a)
+        items.append({"x0": int(xs.min()), "x1": int(xs.max()), "n": int(len(xs)), "med": med})
     items.sort(key=lambda c: (-(c["x1"] - c["x0"]), -c["n"]))
-    track = dict(items[0]["med"])
+    track_med = dict(items[0]["med"])
     rest = items[1:]
-    tol = 0.05 * hplot
     changed = True
     while changed:
         changed = False
-        tx0, tx1 = min(track), max(track)
-        for c in list(rest):
-            if c["x0"] > tx1 + gap_cols or c["x1"] < tx0 - gap_cols:
+        tx0, tx1 = min(track_med), max(track_med)
+        scored = []
+        for c in rest:
+            if c["x1"] < tx0 and tx0 - c["x1"] <= gap_cols:
+                dist = tx0 - c["x1"]
+                qmid = 0.5 * (tx0 + c["x1"])
+            elif c["x0"] > tx1 and c["x0"] - tx1 <= gap_cols:
+                dist = c["x0"] - tx1
+                qmid = 0.5 * (c["x0"] + tx1)
+            else:
+                continue  # 与当前轨迹重叠的横向色块（多为图例）不参与生长
+            pt = pred_from_med(track_med, qmid)
+            pc = pred_from_med(c["med"], qmid)
+            if pt is None or pc is None:
                 continue
-            cols = sorted(c["med"])
-            diffs = []
-            for qx in (cols[0], cols[-1]):
-                pr = _predict_y(track, qx)
-                if pr is not None:
-                    diffs.append(abs(c["med"][qx] - pr))
+            diff = abs(pt - pc)
             xs_c = sorted(c["med"])
             ys_c = [c["med"][x] for x in xs_c]
             flat_short = (xs_c[-1] - xs_c[0] < 0.12 * wplot) and (max(ys_c) - min(ys_c) < 0.02 * hplot)
-            tol_c = 0.02 * hplot if flat_short else tol     # 短平色段（像图例色块）要求几乎完全落在外推线上
-            if not diffs or max(diffs) > tol_c:
-                continue
+            tol_c = 0.02 * hplot if flat_short else 0.05 * hplot
+            if diff <= tol_c:
+                scored.append((diff / hplot + 0.15 * dist / wplot, dist, c))
+        if scored:
+            scored.sort(key=lambda z: (round(z[0], 5), z[1]))
+            c = scored[0][2]
             for x, y in c["med"].items():
-                track[x] = 0.5 * (track[x] + y) if x in track else y
+                track_med[x] = 0.5 * (track_med[x] + y) if x in track_med else y
             rest.remove(c)
             changed = True
-    return sorted((x, y) for x, y in track.items())
+    return sorted(track_med.items())
 
 
 def extract_bars(mask, fr, min_h=2, cluster_gap=1):
@@ -1116,10 +1125,10 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
 
     # 显示域（#243 官方口径）：= 坐标框边对应的数值（覆盖原图数据），不是硬截断在刻度区间；数据超出框边才兜底扩 ≤35%
     def _bounds(tlo, thi, vals, lim):
+        # 官方口径：非默认范围图的显示域 = 坐标框边范围（limits），有 limits 就直接用，绝不按数据外扩（否则整图平移缩放）
         if lim and lim[1] > lim[0]:
-            lo, hi = float(lim[0]), float(lim[1])
-        else:
-            lo, hi = tlo, thi
+            return float(lim[0]), float(lim[1])
+        lo, hi = tlo, thi
         span = hi - lo if hi > lo else 1.0
         if vals:
             lo = max(lo - 0.35 * span, min(lo, min(vals) - 0.02 * span))
