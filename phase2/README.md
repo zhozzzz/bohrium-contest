@@ -15,6 +15,7 @@
 | [challenge-c6011c12](challenge-c6011c12/) | 科研绘图·系列图的素材与风格统一 | 唯一风格源 `style.json` + 18 个 glyph 画法库 + restyle/author 双模式 + `check_series`（S1–S10） |
 | [challenge-c429b75d](challenge-c429b75d/) | S05 曲线图片的数据恢复与可编辑重绘 | `digitize.py`：坐标框/刻度检测 → 像素↔数值标定（线性/对数）→ 按颜色分系列（折线跟踪 / 竖棒落基线）→ `data.csv` + 可编辑 `figure.svg` + `verify_output`（V1–V10） |
 | [challenge-cf1995b5](challenge-cf1995b5/) | 实验方案生成与优化 | `run.py`：读 case（时间/预算/价目/排期/参数允许域/候选方案）→ 候选排序（先可行，再比预算与关键路径）或 `/app/work/plan.json` → `check_plan` V1–V12（六类要素+关键路径+预算+参数域）→ `plan.md` + `result.json` |
+| [agent-6aefb2fd](agent-6aefb2fd/) | 多步骤数据分析 Agent：给出结果，也保留计算依据 | `data-analysis-flow`：`run_analysis.py` 一条命令五段（导入→画像→R1–R6 清洗留痕→描述/相关/分组检验/OLS→纯 SVG 图表）+ `report.md` 数字与 `stats.json` 同源 + `result.json` 合并 `output_contract` + `check_output.py` 自查 |
 
 ## 怎么用
 

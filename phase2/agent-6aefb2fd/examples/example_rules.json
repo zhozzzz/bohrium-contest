@@ -1,0 +1,128 @@
+{
+ "rules": [
+  {
+   "id": "R1_trim",
+   "action": "字符串去首尾空白"
+  },
+  {
+   "id": "R2_dedup",
+   "action": "完全重复行只保留首条"
+  },
+  {
+   "id": "R3_coerce",
+   "action": "数值列统一为浮点；缺失记号（NA/null/空/缺失）→ None"
+  },
+  {
+   "id": "R5_missing",
+   "action": ">40% 缺失丢列；数值列中位数填补并加 0/1 标记列；类别列众数填补"
+  },
+  {
+   "id": "R6_outlier",
+   "action": "IQR(1.5) 只标记不删除（flag_outlier_* 列）"
+  }
+ ],
+ "applied": [
+  {
+   "rule": "R1_trim",
+   "detail": {
+    "changed_cells": 4,
+    "rows_before": 142,
+    "rows_after": 142
+   }
+  },
+  {
+   "rule": "R2_dedup",
+   "detail": {
+    "dropped": 2,
+    "rows_before": 142,
+    "rows_after": 140
+   }
+  },
+  {
+   "rule": "R3_coerce",
+   "detail": {
+    "converted_cells": 958
+   }
+  },
+  {
+   "rule": "R5_missing",
+   "detail": {
+    "details": {
+     "cement": {
+      "action": "median_impute",
+      "missing": 1,
+      "rate": 0.007142857142857143,
+      "value": 296.6
+     },
+     "slag": {
+      "action": "median_impute",
+      "missing": 20,
+      "rate": 0.14285714285714285,
+      "value": 181.2
+     },
+     "strength": {
+      "action": "median_impute",
+      "missing": 1,
+      "rate": 0.007142857142857143,
+      "value": 12.4
+     }
+    },
+    "rows_before": 142,
+    "rows_after": 140,
+    "cols_before": 9,
+    "cols_after": 8
+   }
+  },
+  {
+   "rule": "R6_outlier",
+   "detail": {
+    "details": {
+     "id": {
+      "lo": -68.5,
+      "hi": 209.5,
+      "n": 0,
+      "rate": 0.0
+     },
+     "cement": {
+      "lo": -171.63750000000005,
+      "hi": 799.0625,
+      "n": 0,
+      "rate": 0.0
+     },
+     "slag": {
+      "lo": -96.79999999999998,
+      "hi": 463.4,
+      "n": 0,
+      "rate": 0.0
+     },
+     "flyash": {
+      "lo": -141.8125,
+      "hi": 314.4875,
+      "n": 0,
+      "rate": 0.0
+     },
+     "water": {
+      "lo": 46.15000000000002,
+      "hi": 309.55,
+      "n": 0,
+      "rate": 0.0
+     },
+     "age": {
+      "lo": -76.5,
+      "hi": 135.5,
+      "n": 0,
+      "rate": 0.0
+     },
+     "strength": {
+      "lo": -23.737499999999997,
+      "hi": 47.162499999999994,
+      "n": 3,
+      "rate": 0.02142857142857143
+     }
+    },
+    "rows_before": 140,
+    "rows_after": 140
+   }
+  }
+ ]
+}

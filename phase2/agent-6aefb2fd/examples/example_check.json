@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "issues": [],
+ "notes": [
+  "数字同源核对 8 项"
+ ],
+ "checked_numbers": 8,
+ "contract_keys": [
+  "report",
+  "tables",
+  "charts",
+  "summary",
+  "evidence"
+ ],
+ "n_artifacts": 7
+}

@@ -1,0 +1,161 @@
+{
+ "case_id": "synth-concrete-001",
+ "status": "success",
+ "task": "混凝土抗压强度数据分析（合成示例）",
+ "artifacts": {
+  "report": "/app/output\\report.md",
+  "stats": "/app/output\\stats.json",
+  "clean_rows": "/app/output\\clean_rows.csv",
+  "rules": "/app/output\\rules.json",
+  "run_log": "/app/output\\run_log.txt",
+  "result_json": "/app/output\\result.json",
+  "charts": [
+   "/app/output\\charts\\01_hist_strength.svg",
+   "/app/output\\charts\\02_box_strength_by_region.svg",
+   "/app/output\\charts\\03_bar_region.svg",
+   "/app/output\\charts\\04_corr_heatmap.svg",
+   "/app/output\\charts\\05_scatter.svg"
+  ]
+ },
+ "summary": [
+  "最强线性相关：cement 与 strength，Pearson r=0.3995（p=1.006e-06，n=140），Spearman ρ=0.633。",
+  "分组差异：age 在 region 各水平间差异显著（ANOVA F=3.347，p=0.02108，η²=0.06875，k=4，n=140）；均值最高 south=39.32、最低 west=19.89。",
+  "回归（OLS）：因变量 strength，R²=0.244（adj R²=0.2099），n=140，整体 F=7.156（p=1.256e-06）；|t| 最大的自变量：cement(t=5.145)、slag(t=2.363)、water(t=-2.052)。",
+  "丢弃了 1 列：remark（整列为空）。",
+  "异常值（IQR 1.5 规则，仅标记未删除）：标记 3 个单元格，主要来自 strength(3)。",
+  "统计口径：p 值为未做多重比较校正的原始值（共 28 个检验，Bonferroni 阈值 0.001786）；结论按证据强度理解。"
+ ],
+ "questions": [
+  "哪些因素与 28 天强度相关？强度主要受什么影响？",
+  "不同 region 的强度差异是否显著？",
+  "清洗规则做了什么，丢了多少行/列？",
+  "从数据库 batches 表统计各 mix_code 的试块数量。"
+ ],
+ "data_files": [
+  {
+   "rel": "data.csv",
+   "rows": 142,
+   "cols": 9,
+   "sha": "fca9a68b89617a0f"
+  }
+ ],
+ "rows_raw": 142,
+ "cols_raw": 9,
+ "rows_clean": 140,
+ "cols_clean": 12,
+ "cleaning": [
+  {
+   "rule": "R1_trim",
+   "action": "字符串去首尾空白"
+  },
+  {
+   "rule": "R2_dedup",
+   "action": "完全重复行只保留首条"
+  },
+  {
+   "rule": "R3_coerce",
+   "action": "数值列统一为浮点；缺失记号（NA/null/空/缺失）→ None"
+  },
+  {
+   "rule": "R5_missing",
+   "action": ">40% 缺失丢列；数值列中位数填补并加 0/1 标记列；类别列众数填补"
+  },
+  {
+   "rule": "R6_outlier",
+   "action": "IQR(1.5) 只标记不删除（flag_outlier_* 列）"
+  }
+ ],
+ "stats_path": "/app/output\\stats.json",
+ "charts": [
+  {
+   "file": "/app/output\\charts\\01_hist_strength.svg",
+   "rel": "charts/01_hist_strength.svg",
+   "title": "分布：strength"
+  },
+  {
+   "file": "/app/output\\charts\\02_box_strength_by_region.svg",
+   "rel": "charts/02_box_strength_by_region.svg",
+   "title": "strength 按 region 分组"
+  },
+  {
+   "file": "/app/output\\charts\\03_bar_region.svg",
+   "rel": "charts/03_bar_region.svg",
+   "title": "类别频数：region"
+  },
+  {
+   "file": "/app/output\\charts\\04_corr_heatmap.svg",
+   "rel": "charts/04_corr_heatmap.svg",
+   "title": "相关热力图"
+  },
+  {
+   "file": "/app/output\\charts\\05_scatter.svg",
+   "rel": "charts/05_scatter.svg",
+   "title": "散点：strength ~ cement"
+  }
+ ],
+ "queries": {
+  "mix_counts": {
+   "ok": true,
+   "rows": 7,
+   "error": null
+  },
+  "bad_query": {
+   "ok": false,
+   "rows": 0,
+   "error": "OperationalError: no such column: no_such_col"
+  }
+ },
+ "evidence": {
+  "data": [
+   {
+    "rel": "data.csv",
+    "rows": 142,
+    "cols": 9,
+    "sha": "fca9a68b89617a0f"
+   }
+  ],
+  "rules": "rules.json",
+  "stats": "stats.json",
+  "clean_rows": "clean_rows.csv",
+  "run_log": "run_log.txt",
+  "code": "scripts/run_analysis.py",
+  "kit_sha256": "9752badff2641a4d",
+  "run_script_sha256": "4e9d3bbbe0a7ca22"
+ },
+ "uncertainty": [
+  "缺失值处理：数值列中位数填补并加 flag_missing_* 标记列（会低估方差），类别列众数填补；缺失 >40% 的列整列丢弃。",
+  "异常值按 IQR 1.5 规则只标记（flag_outlier_*）不删除；是否剔除由分析者决定。",
+  "统计检验 p 值为未校正原始值（见 stats.json 的 n_tests 与 Bonferroni 阈值）；相关不等于因果。",
+  "回归为 OLS（因变量 = strength，自动挑选或 case 指定），未做共线性诊断/残差正态检验；系数解释需谨慎。",
+  "有 1 条 SQL 查询失败：bad_query（详见 stats.json 的 queries）",
+  "检测到 2 张表，主分析用行数最多的 data.csv；其它表只做画像（见 stats.json 的 tables），未做自动 join。"
+ ],
+ "change_log": [
+  {
+   "step": "load",
+   "what": "读入 2 张表，主表 data.csv"
+  },
+  {
+   "step": "profile",
+   "what": "画像 9 列（缺失/唯一值/分布）"
+  },
+  {
+   "step": "clean",
+   "what": "按 R1–R6 规则清洗并留痕（rules.json / stats.json）"
+  },
+  {
+   "step": "stats",
+   "what": "描述统计 7 列；相关 21 对；分组检验 7 组；回归 OLS(strength)"
+  },
+  {
+   "step": "charts",
+   "what": "SVG 图表 5 张"
+  }
+ ],
+ "report": "/app/output\\report.md",
+ "tables": "/app/output\\stats.json",
+ "output_contract_notes": [
+  "report",
+  "tables"
+ ]
+}

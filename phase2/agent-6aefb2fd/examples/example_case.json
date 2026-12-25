@@ -1,0 +1,26 @@
+{
+ "case_id": "synth-concrete-001",
+ "title": "混凝土抗压强度数据分析（合成示例）",
+ "data": [
+  "example_data.csv"
+ ],
+ "questions": [
+  "哪些因素与 28 天强度相关？强度主要受什么影响？",
+  "不同 region 的强度差异是否显著？",
+  "清洗规则做了什么，丢了多少行/列？",
+  "从数据库 batches 表统计各 mix_code 的试块数量。"
+ ],
+ "target": "strength",
+ "output_contract": {
+  "report": "markdown 路径",
+  "tables": [
+   "descriptive",
+   "correlations",
+   "groups"
+  ],
+  "charts": "list",
+  "summary": "结论",
+  "evidence": "来源与复现"
+ },
+ "note": "合成示例（本地自检用），不是官方案例"
+}
