@@ -1457,6 +1457,14 @@ def _contract_value(key, spec, info):
     """按 output_contract 的字段名猜一个真值（优先指到真实产物，不编造数字）。"""
     k = str(key).lower()
     art = info["artifacts"]
+    if k == "required_files":
+        outdir = os.path.dirname(art.get("report") or "")
+        made = art.get("required_files") or {}
+        vals = []
+        for rel_name, p in sorted(made.items()):
+            if p and os.path.exists(p):
+                vals.append(os.path.relpath(p, outdir).replace("\\", "/") if outdir else rel_name)
+        return vals
     if any(w in k for w in ("report", "markdown", "报告", "md")):
         return art.get("report")
     if any(w in k for w in ("chart", "figure", "plot", "图")):

@@ -15,8 +15,8 @@ description: 多步骤科研数据分析（v2）：脚本负责算出可复核�
 ```bash
 SKILL_DIR="$(dirname "$(find /skills -name run_analysis.py 2>/dev/null | head -1)")/.."
 SKILL_DIR="$(cd "$SKILL_DIR" && pwd)"                 # 例如 /skills/weekly-skill
-python3 "$SKILL_DIR/scripts/run_analysis.py" --input /input --out /app/output --work /app/work
-python3 "$SKILL_DIR/scripts/check_output.py" --out /app/output --input /input
+test -f "$SKILL_DIR/scripts/run_analysis.py" && echo "skill scripts located: $SKILL_DIR/scripts"
+# 注意：此处只定位脚本，不要在写 answers.json 之前运行 check_output.py；正式运行见第 1 节六步流程
 ```
 
 `/input` **只读**：不要修改 `/input/case.json` 或任何输入文件；所有临时文件（`task_plan.json`、`queries.json`、`answers.json`）写到 `/app/work/`，产物写 `/app/output/`。

@@ -185,7 +185,7 @@
   "clean_rows": "clean_rows.csv",
   "run_log": "run_log.txt",
   "code": "scripts/run_analysis.py",
-  "kit_sha256": "a2c414c85a25bd29",
+  "kit_sha256": "3437adaa43924f9a",
   "run_script_sha256": "173769b250979b29",
   "answers_file": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\agent-6aefb2fd\\work\\run_synth\\answers.json",
   "queries": {
