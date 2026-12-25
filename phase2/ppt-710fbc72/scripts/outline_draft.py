@@ -18,22 +18,31 @@ import re
 import subprocess
 import sys
 
+CJK = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+
 
 def norm_ws(s):
     return re.sub(r"\s+", " ", s or "").strip()
 
 
-BAD = re.compile(r"fig(ure)?\.?\s*\d|table\s*\d|arxiv|https?://|@|\u2020|\*", re.I)
+def units(s):
+    return sum(2 if CJK.match(ch) else 1 for ch in (s or ""))
+
+
+BAD = re.compile(r"fig(ure)?\.?\s*\d|table\s*\d|图\s*\d|表\s*\d|arxiv|https?://|@|\u2020|\*", re.I)
 
 
 def sentences(text):
     t = norm_ws(text)
-    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])", t)
+    parts = re.split(r"(?<=[。！？])\s*|(?<=[.!?])\s+(?=[A-Z0-9(\"'])", t)
     return [p.strip() for p in parts if p.strip()]
 
 
 def ok_sent(s, lo=60, hi=260):
-    if not (lo <= len(s) <= hi):
+    # 中文句子天然更短：按"单位"给中文更低的长度门槛（14 个汉字 ≈ 28 单位）
+    cjk = re.search(r"[\u4e00-\u9fff]", s) is not None
+    lo2 = 28 if cjk else lo
+    if not (lo2 <= units(s) <= hi):
         return False
     if BAD.search(s):
         return False
@@ -44,12 +53,20 @@ def ok_sent(s, lo=60, hi=260):
 
 def trunc(s, n):
     s = norm_ws(s)
-    if len(s) <= n:
+    if units(s) <= n:
         return s
-    cut = s[:n]
-    if " " in cut:
-        cut = cut.rsplit(" ", 1)[0]
-    return cut.rstrip(",;:—-")
+    total, cut = 0, len(s)
+    for i, ch in enumerate(s):
+        u = 2 if CJK.match(ch) else 1
+        if total + u > n:
+            cut = i
+            break
+        total += u
+    if 0 < cut < len(s) and s[cut - 1].isalnum() and s[cut].isalnum():
+        j = s.rfind(" ", 0, cut)
+        if j > 0:
+            cut = j
+    return s[:cut].rstrip(",;:—– ")
 
 
 def has_digit(s):
@@ -100,8 +117,9 @@ def main():
             first_sent_page = (pg, s)
             break
     tp = first_sent_page or sents[0]
-    p0_title = norm_ws(pages[0][1]).split(" ")[:14]
-    doc_title = args.title or " ".join(p0_title)[:90].strip(" ,")
+    page0_sents = sentences(pages[0][1])
+    p0_title = page0_sents[0] if page0_sents else " ".join(norm_ws(pages[0][1]).split()[:14])
+    doc_title = trunc(args.title or p0_title, 46).strip(" ,，。")
 
     # 1 title
     sid += 1
@@ -120,7 +138,9 @@ def main():
 
     # 3 question：摘要/首页里 we propose/present 的句子
     q = take(lambda s: ("we " in s.lower() and any(k in s.lower() for k in ("propose", "present", "introduce", "propose")))
-             or "in this paper" in s.lower(), prefer_pages={pages[0][0], pages[1][0] if len(pages) > 1 else pages[0][0]}, n=1)
+             or "in this paper" in s.lower()
+             or any(k in s for k in ("本文", "本研究", "我们提出", "我们提出", "该研究")),
+             prefer_pages={pages[0][0], pages[1][0] if len(pages) > 1 else pages[0][0]}, n=1)
     if not q:
         q = take(lambda s: True, n=1)
     if q:
@@ -132,7 +152,7 @@ def main():
 
     # 4-5 method：按 sections 里像方法的章节取句
     secs = g.get("sections") or []
-    msecs = [x for x in secs if re.search(r"method|approach|framework|architecture|model|algorithm|pipeline|design|implement|preliminar",
+    msecs = [x for x in secs if re.search(r"method|approach|framework|architecture|model|algorithm|pipeline|design|implement|preliminar|方法|模型|框架|架构|算法|流程|设计",
                                           str(x.get("title", "")), re.I)]
     mslides = 0
     for sec in msecs:
@@ -140,7 +160,8 @@ def main():
             break
         pg = sec["page"]
         cand_pages = {pg, pg + 1}
-        got = take(lambda s: any(k in s.lower() for k in ("we ", "module", "network", "block", "layer", "train", "feature", "input", "output")),
+        got = take(lambda s: any(k in s.lower() for k in ("we ", "module", "network", "block", "layer", "train", "feature", "input", "output"))
+                   or any(k in s for k in ("方法", "模型", "框架", "模块", "网络", "训练", "输入", "输出")),
                    prefer_pages=cand_pages, n=1)
         if not got:
             continue
@@ -152,7 +173,8 @@ def main():
                          "先讲这一步在整条流水线里的位置，再念关键句；不要展开公式，等提问再翻原文。"))
         mslides += 1
     if mslides == 0:
-        got = take(lambda s: any(k in s.lower() for k in ("we propose", "we present", "we introduce", "architecture", "module")), n=2)
+        got = take(lambda s: any(k in s.lower() for k in ("we propose", "we present", "we introduce", "architecture", "module"))
+                   or any(k in s for k in ("提出", "架构", "模块", "框架")), n=2)
         for pgs, s in got[:1]:
             sid += 1
             slides.append(mk(sid, "method", "方法：核心做法", trunc(s, 120), [trunc(s, 90)] if len(s) > 125 else [],
@@ -200,7 +222,8 @@ def main():
     # 7-8 结果页：带数字、含结果/性能类动词的句子
     res_kw = ("outperform", "achiev", "improv", "score", "accuracy", "performance", "result", "reduc", "increase",
               "surpass", "compare", "benchmark", "fid", "error", "gain")
-    got = take(lambda s: has_digit(s) and any(k in s.lower() for k in res_kw), n=2)
+    res_cn = ("结果", "实验", "性能", "准确率", "提升", "降低", "误差", "效果", "精度", "优于")
+    got = take(lambda s: has_digit(s) and (any(k in s.lower() for k in res_kw) or any(k in s for k in res_cn)), n=2)
     for pgs, s in got:
         sid += 1
         slides.append(mk(sid, "result", "关键结果", trunc(s, 120), [trunc(s, 90)] if len(s) > 125 else [],
@@ -208,7 +231,8 @@ def main():
                          "先报结果再解释口径：这个数字是在什么设置下得到的、跟谁比；不要外推原文没做的实验。"))
 
     # 9 局限：limitation / however / future work
-    got = take(lambda s: any(k in s.lower() for k in ("limitation", "future work", "however", "still ", "cannot", "fail")), n=1)
+    got = take(lambda s: any(k in s.lower() for k in ("limitation", "future work", "however", "still ", "cannot", "fail"))
+               or any(k in s for k in ("局限", "不足", "未来", "然而", "但是", "无法", "尚未")), n=1)
     if not got:
         got = take(lambda s: True, prefer_pages={pages[-1][0]}, n=1)
     for pgs, s in got:

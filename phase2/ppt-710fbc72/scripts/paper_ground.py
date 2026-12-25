@@ -9,7 +9,8 @@
   <out>/paper_text.md    人读：带 <!-- page N --> 标记的全文，供逐页引用
   <out>/anchors.md       候选锚点清单（图/表标题 + 页码），供建页级大纲时挑选
 
-依赖: poppler 的 pdftotext（常见路径自动探测）；无第三方 Python 包。
+依赖: 优先 poppler 的 pdftotext（常见路径自动探测）；没有 pdftotext 时回退到可选 Python 包
+      pypdf / PyPDF2（只读文本，不保留版面）。两者都没有才失败。
 退出码: 0 成功；3 输入缺失或抽取失败（会打印原因）。
 """
 import argparse
@@ -71,6 +72,30 @@ def extract_with_pdftotext(pdf_path, work_dir):
     if pages and not pages[-1].strip():
         pages = pages[:-1]
     return pages, None
+
+
+def extract_with_pypdf(pdf_path):
+    """没有 pdftotext 时的文本回退（pypdf / PyPDF2）。不保留 -layout 版面。"""
+    try:
+        from pypdf import PdfReader  # type: ignore
+    except Exception:  # noqa: BLE001
+        try:
+            from PyPDF2 import PdfReader  # type: ignore
+        except Exception:  # noqa: BLE001
+            return None, "pypdf_not_installed"
+    try:
+        reader = PdfReader(pdf_path)
+        pages = []
+        for pg in reader.pages:
+            try:
+                pages.append(pg.extract_text() or "")
+            except Exception:  # noqa: BLE001
+                pages.append("")
+        if not pages:
+            return None, "pypdf_empty"
+        return pages, None
+    except Exception as e:  # noqa: BLE001
+        return None, "pypdf_failed:%s" % e
 
 
 def dehyphenate(s):
@@ -164,9 +189,14 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     pages, err = extract_with_pdftotext(args.pdf, args.out)
+    extractor = "pdftotext -layout"
     if pages is None:
-        print("EXTRACT_FAILED: %s" % err)
-        sys.exit(3)
+        pages2, err2 = extract_with_pypdf(args.pdf)
+        if pages2 is None:
+            print("EXTRACT_FAILED: %s; fallback: %s" % (err, err2))
+            sys.exit(3)
+        pages, extractor = pages2, "pypdf (no pdftotext; layout not preserved)"
+        print("NOTE: pdftotext unavailable/failed (%s); used pypdf fallback" % err)
 
     caps = detect_captions(pages)
     secs = detect_sections(pages)
@@ -174,7 +204,7 @@ def main():
     ground = {
         "pdf": os.path.abspath(args.pdf),
         "page_count": len(pages),
-        "extractor": "pdftotext -layout",
+        "extractor": extractor,
         "pages": [{"page": i + 1, "chars": len(p), "text": p} for i, p in enumerate(pages)],
         "captions": caps,
         "sections": secs,

@@ -1,32 +1,221 @@
 {
- "case_id": "controlnet",
+ "case_id": "abc-123",
  "status": "partial",
- "slide_count": 10,
+ "slide_count": 8,
  "artifacts": {
-  "deck_pptx": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\ppt-710fbc72\\v2test\\slides.pptx",
+  "deck_pptx": "/app/output/slides.pptx",
   "preview_pdf": null,
   "preview_png": [],
-  "evidence_map_json": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\ppt-710fbc72\\v2test\\slides_evidence_map.json",
-  "evidence_map_csv": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\ppt-710fbc72\\v2test\\slides_evidence_map.csv",
-  "outline": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\ppt-710fbc72\\v2work\\outline.json"
+  "evidence_map_json": "/app/output/slides_evidence_map.json",
+  "evidence_map_csv": "/app/output/slides_evidence_map.csv",
+  "outline": "/app/work/outline.json",
+  "template": "/input\\template.pptx",
+  "starting_deck": null,
+  "layout_report": "/app/output/layout_report.json",
+  "template_inheritance": "/app/output/template_inheritance.json",
+  "template_report": "/app/output/template_report.json",
+  "case": "/input\\case.json",
+  "paper_pdf": "/input\\paper.pdf"
  },
  "render": {
   "pdf": null,
   "png": [],
   "engine": null,
-  "unavailable_reason": null
+  "unavailable_reason": "office_backend_not_found"
  },
- "uncertainty": [],
- "change_log": [
-  "build_deck: slides=10 template=True deck=False",
-  "outline_lint rc=0; build_deck rc=0; check_deck rc=0; layout_audit rc=0"
+ "uncertainty": [
+  {
+   "category": "run_failed",
+   "detail": "office preview not rendered: office_backend_not_found"
+  },
+  {
+   "category": "cannot_judge",
+   "detail": "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对"
+  },
+  {
+   "category": "material_missing",
+   "detail": "required_files missing: preview/slides.pdf"
+  }
  ],
+ "change_log": [
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input\\template.pptx; pdf from case hint: /input\\paper.pdf; mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); paper_ground rc=0; outline_draft rc=0; outline_lint rc=0; build_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "deck_sha256": "6b0539ec01da9635a0db4016a4f7c9e4c12e291e33147f38cde992321f262fc3",
+ "slide_size_in": [
+  13.333,
+  7.5
+ ],
+ "stage": "deck_built",
  "selfcheck": {
   "outline_lint": "PASS",
-  "quotes": "9/9",
-  "numbers": "15/15",
-  "evidence_slides": "8/9",
+  "quotes": "7/7",
+  "numbers": "6/6",
+  "evidence_slides": "6/7",
   "check_deck": "PASS",
-  "notes": "10/10"
- }
+  "notes": "8/8",
+  "layout_audit": {
+   "severe": 0,
+   "total": 0,
+   "by_code": {}
+  },
+  "template_inheritance": "PASS"
+ },
+ "selfcheck_warnings": {
+  "outline_lint": [],
+  "check_deck": [
+   "C7 preview files not found in /app/output/preview"
+  ],
+  "render_check": []
+ },
+ "status_reasons": [
+  "render.pdf missing (office_backend_not_found)"
+ ],
+ "sources": {
+  "mode": "generate",
+  "discovered": [
+   "template from case hint: /input\\template.pptx",
+   "pdf from case hint: /input\\paper.pdf",
+   "mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf",
+   "preview PDF not produced; render_check skipped (see result.render.unavailable_reason)",
+   "paper_ground rc=0",
+   "outline_draft rc=0",
+   "outline_lint rc=0",
+   "build_deck rc=0",
+   "check_deck rc=0",
+   "pptx_probe rc=0",
+   "layout_audit rc=0",
+   "template_inheritance rc=0"
+  ],
+  "inputs": [
+   {
+    "role": "case",
+    "path": "/input\\case.json",
+    "bytes": 482,
+    "sha256": "78249f64179d26f2985d78fc1b2a1cbbc028e67812d2846f764b4e3cce11122a"
+   },
+   {
+    "role": "paper_pdf",
+    "path": "/input\\paper.pdf",
+    "bytes": 4388,
+    "sha256": "91137f26c3202277a2dca28a5a120479424a4c0cfe9f7e8b041a23469d6c119a"
+   },
+   {
+    "role": "template",
+    "path": "/input\\template.pptx",
+    "bytes": 27391,
+    "sha256": "9d20d99b0ca08d2c2b39eaff6eaa9de7bff19b340a0471830f3efaef00d99c9e"
+   }
+  ],
+  "renderer": null,
+  "versions": {
+   "python": "3.12.14",
+   "python-pptx": "1.0.2",
+   "pypdf": "6.21.4"
+  }
+ },
+ "uncertainty_by_category": {
+  "material_missing": [
+   "required_files missing: preview/slides.pdf"
+  ],
+  "cannot_judge": [
+   "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对"
+  ],
+  "run_failed": [
+   "office preview not rendered: office_backend_not_found"
+  ]
+ },
+ "deliverables": [
+  {
+   "field": "deck_pptx",
+   "path": "/app/output/slides.pptx"
+  },
+  {
+   "field": "evidence_map_json",
+   "path": "/app/output/slides_evidence_map.json"
+  },
+  {
+   "field": "evidence_map_csv",
+   "path": "/app/output/slides_evidence_map.csv"
+  },
+  {
+   "field": "outline",
+   "path": "/app/work/outline.json"
+  },
+  {
+   "field": "template",
+   "path": "/input\\template.pptx"
+  },
+  {
+   "field": "layout_report",
+   "path": "/app/output/layout_report.json"
+  },
+  {
+   "field": "template_inheritance",
+   "path": "/app/output/template_inheritance.json"
+  },
+  {
+   "field": "template_report",
+   "path": "/app/output/template_report.json"
+  },
+  {
+   "field": "case",
+   "path": "/input\\case.json"
+  },
+  {
+   "field": "paper_pdf",
+   "path": "/input\\paper.pdf"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/deck.pptx"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/result.json"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/outline.json"
+  }
+ ],
+ "output_contract": {
+  "required_files": [
+   "deck.pptx",
+   "result.json",
+   "preview/slides.pdf",
+   "outline.json"
+  ],
+  "deck": "editable pptx path spec",
+  "preview": "real PDF preview spec",
+  "must_keep": "source images, tables, notes, source pages"
+ },
+ "deck": "deck.pptx",
+ "preview": null,
+ "required_files": [
+  "deck.pptx",
+  "result.json",
+  "outline.json"
+ ],
+ "missing_required_files": [
+  "preview/slides.pdf"
+ ],
+ "must_keep": {
+  "source_kind": null,
+  "source_slide_count": null,
+  "deck_slide_count": 8,
+  "source_images": null,
+  "deck_pictures": 0,
+  "source_tables": null,
+  "deck_tables": 0,
+  "source_notes_pages": null,
+  "notes_pages": 8,
+  "evidence_slides": "6/7",
+  "migration_map": null
+ },
+ "change_records": [
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input\\template.pptx; pdf from case hint: /input\\paper.pdf; mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); paper_ground rc=0; outline_draft rc=0; outline_lint rc=0; build_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "example_note": "合成“自定义 output_contract”案例的真实 result.json（无 Office 后端，status=partial）：deck 指向真实 deck.pptx，preview 为 null，missing_required_files 如实列缺失 PDF；路径已脱敏为 /app 与 /input。"
 }

@@ -2,91 +2,78 @@
 
 本文件给"想复用/想改"的人看：为什么这样设计、每个脚本做什么、失败模式如何被拦住。
 
-## 1. 问题拆解：论文→PPT 的三类转换损失
-
-把论文搬上幻灯片，最常见的损失是三类，本 Skill 各有一道对应的闸门：
+## 1. 问题拆解：模板适配的四类损失
 
 | 损失 | 典型症状 | 本 Skill 的闸门 |
 |---|---|---|
-| 事实损失 | 数字被改写、单位丢失、图号张冠李戴、把示意图当数据 | `outline_lint.py` 的 E1（引文逐字）/ E2（数字可追溯）/ E3（图号存在） |
-| 主线损失 | 按段落顺序贴摘要与正文，页序讲不通 | `mainline` 四个字段 + 页型顺序（question→method→result→limitation→summary） |
-| 讲解损失 | 备注缺失，或备注复述页面文字 | E5（notes 必须存在且 3-gram 重合 ≤0.35） |
+| 模板损失 | 内容贴进默认母版/版式，主题字体与配色被覆盖 | `template_inheritance.py` 逐字节对比母版/版式/主题；`layout_audit.py` L8 版式名核对 |
+| 内容损失 | 迁移时丢图片、丢表格、丢备注、丢原页号 | `deck_ingest.py` 保留图片/表格/备注/来源页；`check_deck.py` C2/C7；`migration_map.json` |
+| 版面损失 | 越界、图片拉伸、文本溢出、占位符残留、页脚漂移 | `layout_audit.py` L1–L6；`outline_lint.py` E6 密度 |
+| 导出损失 | PDF 页数不对、字体被替换、图片丢失、文件打不开 | `build_deck.py` 真实 Office 渲染；`render_check.py` R1–R5 |
 
-另有两条工程闸门：密度预算（E6，防溢出）与页数上限（E7，防超页）。
+另有两条事实闸门：`outline_lint.py` E1（引文逐字）/E2（数字可追溯）/E3（图号存在）/E5（自动生成的备注不复述；迁移页原备注保留，重合记 warning）。
 
 ## 2. 脚本清单
 
 | 脚本 | 作用 | 关键输出 |
 |---|---|---|
-| `paper_ground.py` | `pdftotext -layout` 抽页码化文本；正则识别图/表题注与章节标题 | `ground.json`、`paper_text.md`、`anchors.md` |
-| `outline_lint.py` | 大纲证据闸门（E1–E7） | `selfcheck_lint.json`（errors/warnings/stats） |
+| `run.py` | 角色判定 + 路线选择 + 全流程编排 | `result.json` 汇总、`sources.json` |
+| `deck_ingest.py` | 起始稿 → 页级大纲 + deck ground + 图片/表格/备注 | `outline.json`、`ground.json`、`assets/`、`migration_map.json` |
+| `paper_ground.py` | PDF → 页码化文本/题注/章节（pdftotext 优先，pypdf 回退） | `ground.json`、`paper_text.md`、`anchors.md` |
+| `outline_draft.py` | 论文 ground → 自动草稿大纲（单位口径截断） | `outline.json` |
+| `outline_lint.py` | 大纲证据闸门 E1–E7 | `selfcheck_lint.json` |
 | `pptx_probe.py` | 读模板/起始稿：版式、占位符类型、尺寸、已有页 | `template_report.json` |
-| `build_deck.py` | 按大纲+模板建 pptx；写备注；导出 PDF/PNG 预览；写证据映射与 result.json | `slides.pptx`、`slides_evidence_map.json/.csv`、`result.json` |
-| `check_deck.py` | 成品自检（C1–C7）：可打开、页数、备注、占位符残留、数字、notes 重合 | `selfcheck.json` |
-| `layout_audit.py` | 模板/版面体检（L1–L8）：越界、图片变形、溢出风险、占位符残留、字号阶梯、页脚一致性、显式字体、版式继承 | `layout_report.json` |
+| `build_deck.py` | 按 outline + 模板建 pptx；真实渲染；写证据映射与 result | `slides.pptx`、`slides_evidence_map.json/.csv`、`preview/` |
+| `check_deck.py` | 成品自检 C1–C7 | `selfcheck_check.json` |
+| `layout_audit.py` | 版面体检 L1–L8 | `layout_report.json` |
+| `render_check.py` | PDF vs deck：页数/标题/字体/图片/文本 | `render_check.json` |
+| `template_inheritance.py` | 模板母版/版式/主题字节级继承证明 | `template_inheritance.json` |
+| `adopt_preview.py` | 把外部 Office 渲染工具产出的 PDF/PNG 登记进 result.json | 更新 `render`/`artifacts` |
+| `finalize_result.py` | 合并自检/来源/不确定性，降级 status，镜像 output_contract | `result.json` |
 
-### 2.1 题目文本的"逐字"口径
+## 3. 为什么迁移优先
 
-`norm()` 把大小写、空白、引号（“”→""）、连字符（–—→-）、行末断词（`-\n`）统一之后再比较；因此
-跨行引用可以匹配，但**不能跨页、不能跨栏拼接**（`pdftotext -layout` 会把双栏的左右栏交错，跨栏拼接必然不匹配）。
-遇到 arXiv 边栏戳记、脚注打断句子时，引用选在戳记前后的一段完整子句。
+题目核心是"把已有学术演示迁到新模板"：输入里有起始稿时，内容、图片、表格、备注和页号都应来自起始稿，而不是从论文重新挑句子。`deck_ingest.py` 把起始稿读成与 `outline_lint.py` 同一契约的页级大纲；`build_deck.py` 再按目标模板的母版/版式重建。论文 PDF 只在没有起始稿时作为内容来源。
 
-### 2.2 数字可追溯口径
+## 4. 版式与字体规则
 
-对每页可见文字（title/claim/bullets）做 `\d+(?:[.,]\d+)*%?` 抽取，token 必须在论文全文（所有页拼接、同一 `norm`）出现。
-这条规则会拦下"把 23% 写成 26%"、"把 1.6× 写成 2×"这类搬运事故。若必须提到论文外的数（如"本次汇报 10 分钟"），写进 notes 而不是页面文字。
+- 密度：bullets ≤5；单条 ≤110 单位；正文（claim+bullets）≤380 单位；标题 ≤46 单位（汉字/全角=2，英文数字=1）。
+- 字号：正文按要点数 20/18/16pt 递减；claim 加粗；题注/页脚 9–11pt 小字。
+- 对齐：正文用版式自带缩进；证据页脚统一放右下（`left=0.62W, top=0.93H, w=0.36W, h=0.055H`，shape 名 `EVIDENCE_FOOTER`）。
+- 图片：单图进 `PICTURE` 占位符并取消裁切、等比收进框；多图/无占位符在正文区排网格；绝不拉伸或裁掉坐标轴。
+- 表格：优先用 `TABLE` 占位符几何；表头 12pt 加粗、表体 11pt；超行/超列在 ingest 阶段截断并写 notes。
+- 主题：不写字体名（继承主题）；不新增母版；不改版式占位符几何（仅图/表页把正文占位符缩到顶部一条给内容腾位置，体检会复查）。
+- 起始稿页的 layout 名在目标模板里存在且占位符够用就优先沿用，再按类型打分兜底。
 
-### 2.3 题注识别的误报处理
+## 4.6 返修要点（12-25）
 
-`pdftotext` 会把正文行首的 "Fig. 20 shows ..." 抽成题注样式。`paper_ground.py` 只在以下任一条件成立时认作题注：
-标签后带分隔符（`.`/`:`/`|`/`：`），或剩余文本以大写/数字开头且不是 `shows/is/are/we/that...` 这类动词起句。
-同页同标签只保留第一条。题注识别只用于"图号是否存在"的核对与 `anchors.md` 的提示，**引文核验仍以整页文本为准**。
+- **A1 不覆盖手工 outline**：默认 `work/outline.json` 已存在且未 `--fresh` 时，migrate 只把 `deck_ingest` 的临时结果写到 `work/_ingest_regen.json` 来生成 ground/assets；`--fresh` 才重新抽取。
+- **A2 契约真值**：`output_contract` 原样保留；顶层 `deck` 是真实 pptx 相对路径、`preview` 是真实 PDF 相对路径或 `null`、`required_files`/`missing_required_files` 按实际存在列；契约要求非默认 pptx/pdf 文件名时复制真实产物；`must_keep` 是结构化核对（源页/源图/源表/备注页/证据页/迁移映射），不抄说明文案。
+- **A3 不因 lint 失败丢整册**：`outline_lint` 失败仍继续 `build_deck`，产 partial `slides.pptx`；`run.py` 先写骨架 `result.json`，再按阶段增量更新；子进程超时收紧（脚本默认 240s，build_deck 300s，soffice/pdftoppm 180s）。
+- **A4 迁移 + 论文**：有论文 PDF 时额外抽 `work/ground_paper/ground.json`；`outline_lint/check_deck --paper-ground` 同时搜论文；`evidence.source="paper"` 按论文页核验；`must_keep` 带源页/保留数/迁移映射。
+- **B1/B2/B3/B4**：页数上限只认精确键并排除 source/original/input/start；角色判定按精确键→标签→文件名→结构，`target/source` 单词只作弱提示；原生 chart 在本页无真实表格时转成原生可编辑表；`find_office_backend` 不再把未验证的 office-renderer 当可用后端，外部渲染走三行 `adopt_preview → render_check → finalize_result` 恢复。
 
-### 2.4 版面策略
+## 5. 渲染与导出证明
 
-- 版式选择：按占位符类型集合打分（`TITLE`→标题、`TITLE+BODY`→内容、`TITLE+PICTURE`→图、`TITLE+TABLE`→表）；多余占位符扣分，避免选到复杂版式。
-- 内容页：正文第一段 = 加粗 claim（字号按要点数 20/18/16pt 递减），要点为一级缩进；不新建母版、不改主题字体。
-- 图页：若有图片占位符则 `insert_picture`，否则内容区 `add_picture`；题注单独小字文本框；页脚为 `p<页码> · <ref>`（shape 名 `EVIDENCE_FOOTER`，自检时不计入内容）。
-- 起始稿（`--deck`）：保留母版，清空旧 sldId 后重建页面——"改稿"而不是"重做一份"。
+`build_deck.py` 找真实 Office 后端：`OFFICE_RENDERER`/`SOFFICE_PATH` → PATH 的 `soffice/libreoffice/lowriter/unoconv` → 常见安装路径。导出 PDF 后优先 `pdftoppm`、否则 PyMuPDF 出逐页 PNG。`render_check.py` 用 PDF 文本/字体/XObject 与 deck 逐页对照；`template_inheritance.py` 用 zip 部件 sha256 证明母版/版式/主题未改。没有后端时写 `render.unavailable_reason` 并降 `partial`，不伪造预览。
 
-### 2.5 预览与版式复核
+## 6. 状态与不确定性
 
-`build_deck.py` 在找到 `soffice` 时导出 PDF（`--headless --convert-to pdf`），再用 `pdftoppm -png -r 72` 出每页 PNG；
-找不到就写 `render.unavailable_reason`，不假装有预览。
+`status` 以交付物为准：lint/check/layout/render_check/继承任何一项不通过，或没有预览 PDF，都会从 `success` 降为 `partial`；输入不可读/抽稿失败为 `failed`；预览补齐（真实渲染或外部工具登记）后可恢复 `success`。`uncertainty` 每条带 `category`：`material_missing`（材料缺失）、`cannot_judge`（可降级但无法判定）、`run_failed`（依赖/脚本/渲染失败）。`status_reasons` 汇总降级原因，`sources` 记录角色判定、输入哈希、渲染后端与依赖版本。`stage` 记录骨架/阶段推进，`case_id` 最终优先 case.json 的 `id`。
 
-## 3. 与题目评分维度的对应
+## 7. 依赖与版本
 
-- 实际效果（40）：claim/证据链/数字/图表编号 → E1–E4、C4；
-- 使用增益（25）：同一份论文、同一模板下，Skill 产物与"直接粘贴段落"的基线产物对比：证据覆盖率、数字一致率、notes 覆盖率（见 `examples/example_comparison.md` 的本地对照口径）；
-- 创新增益（15）：三条可复算的机制——证据闸门（引文逐字）、数字可追溯、备注-页面去重；均为脚本可重跑的判定，不是主观描述；
-- 可靠体验（10）：异常表 + 降级路径 + `status` 字段如实反映 partial；
-- 生态贡献（10）：schema、预算、示例、`REFERENCE.md` 与可复用的 5 个脚本。
+- 必需：Python 3 标准库 + `python-pptx`（本包用 1.0.2 验证）。
+- 可选：`pypdf`（PDF 文本回退与 render_check）、PyMuPDF（PDF 渲染/字体）、`pdftotext`/`pdftoppm`（poppler）、LibreOffice（真实渲染）。
+- 不依赖网络；不调用云端模型；不写账号/token/API key。
 
-## 4. 已知限制
+## 8. 可复用的最小示例
 
-1. `pdftotext -layout` 对纯图页（扫描页）抽不出文字：`paper_ground.py` 会给出 `chars` 很小的页，需人工 OCR 或跳过；
-2. 题注识别是启发式的：不同出版社（"Fig. 1." vs "Figure 1 |"）可能需要补正则；
-3. 溢出预算是字符级启发式，不是排版测量：真正是否溢出以 PDF/PNG 预览为准；
-4. 表格页只做透传（论文表格单元格文字），不做重新排版；
-5. 备注去重基于 3-gram，对中英混排的短备注可能偏高（阈值 0.35 可调 `--budget`）。
+- `examples/example_outline.json`：12 页人工改写大纲（含 claim/evidence/notes）。
+- `examples/example_migration_outline.json`：起始稿迁移大纲（带 `source` 与 `migration_map` 结构；第 2 页另带 `source="paper"` 的论文证据）。
+- `examples/example_migration_map.json`：源页→新页映射与删除清单。
+- `examples/example_result.json`：自定义 `output_contract` 案例的真实 result.json（`deck="deck.pptx"`、`preview=null`、`missing_required_files` 如实列缺失 PDF）。
+- `examples/example_layout_report.json/.md`：版式体检输出。
+- `examples/example_render_check.json`、`examples/example_template_inheritance.json`：渲染核对与继承证明样例（标为合成/示例）。
 
-## 4.2 版面体检（`layout_audit.py`）
-
-| code | 判据 | 说明 |
-|---|---|---|
-| L1 | 形状 bbox 超出幻灯片（容差 0.01in） | 真越界（编辑视图里也会看到）；靠删内容/换版式修，不靠压字号 |
-| L2 | 图片显示宽高比 vs 原始像素宽高比偏差 >5% | 拉伸变形；`insert_picture` 进占位符是模板决定的容器，可能被容器拉伸——若报 L2，改 `add_picture` 并保持原比 |
-| L3 | 估算需要高度 > 文本框高度×1.05 | 启发式：`cap_units=144×框宽(in)/字号`，`lines=ceil(units/cap_units)`，`need=lines×fs×1.2/72`；只作提示 |
-| L4 | 文本里含 "click to add"/"click icon"/"单击此处" | 残留占位符提示；`build_deck.py` 已删多余空占位符，若出现说明版式有未处理占位符 |
-| L5 | 正文字号 <12pt 或正文 > 标题字号 | 阶梯破坏；字号由 `build_deck.py` 按要点数给 20/18/16pt |
-| L6 | `EVIDENCE_FOOTER` 跨页 top/left 极差 >0.05in | 批量一致性；页脚位置由 build 统一 |
-| L7 | run 上显式字体名 | 记录但不判严重：模板用主题字体时不该显式写字体名 |
-| L8 | 页面 layout 名不在 `--template` 的版式里 | 说明版式没真正继承模板（`--template` 给出时才检查） |
-
-退出码：`severe`（L1/L2/L4）>0 → 5；否则 0。报告含 `layouts_used`（每版式用了几页）与逐页 issues，可直接作为"模板继承关系可查"的证据。
-
-## 5. 维护
-
-- 改动 `outline_schema.json` 的字段时，同步 `outline_lint.py` 的必填判断；
-- 改 `style_budget.json` 的阈值不需要改代码（`outline_lint.py` 每次读取）；
-- 版本：1.0（2026-12）。
+**示例均为接口与结构说明，不是官方案例、白板或平台得分。**

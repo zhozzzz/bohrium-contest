@@ -1,0 +1,66 @@
+{
+ "applicable": true,
+ "template": "/input\\template.pptx",
+ "deck": "/app/output/slides.pptx",
+ "template_parts": 25,
+ "deck_parts": 28,
+ "missing": [],
+ "changed": [],
+ "added": [
+  {
+   "part": "ppt/notesMasters/_rels/notesMaster1.xml.rels",
+   "deck": {
+    "bytes": 291,
+    "sha256": "e04df15e1a39b683aba4f1c1d05d09619c02d0eb334bbb9f9ec15d3c3f6f556c"
+   }
+  },
+  {
+   "part": "ppt/notesMasters/notesMaster1.xml",
+   "deck": {
+    "bytes": 7627,
+    "sha256": "970fd6eed1e6c9ce4ccf270a6ed26e381f852de88d22d5eff8cf75f383b85311"
+   }
+  },
+  {
+   "part": "ppt/theme/theme2.xml",
+   "deck": {
+    "bytes": 7654,
+    "sha256": "3d2fb2883cfcaa95ba6d9bc7d6203b2487dec9c04cf22cc12ee8b899e7f505a5"
+   }
+  }
+ ],
+ "template_layouts": [
+  "Title Slide",
+  "Title and Content",
+  "Section Header",
+  "Two Content",
+  "Comparison",
+  "Title Only",
+  "Blank",
+  "Content with Caption",
+  "Picture with Caption",
+  "Title and Vertical Text",
+  "Vertical Title and Text"
+ ],
+ "deck_layouts_used": {
+  "Title Slide": 1,
+  "Title and Content": 7
+ },
+ "layouts_not_from_template": [],
+ "slide_size_in": {
+  "template": [
+   13.333,
+   7.5
+  ],
+  "deck": [
+   13.333,
+   7.5
+  ]
+ },
+ "inheritance_ok": true,
+ "checks": {
+  "master_layout_theme_bytes_unchanged": true,
+  "slide_size_unchanged": true,
+  "all_used_layouts_from_template": true
+ }
+}

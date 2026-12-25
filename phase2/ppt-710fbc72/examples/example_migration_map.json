@@ -1,0 +1,81 @@
+{
+ "source": "/input\\start_deck.pptx",
+ "target_template": "/input\\template.pptx",
+ "slides": [
+  {
+   "source_slide": 1,
+   "new_slide": 1,
+   "type": "title",
+   "layout": "Title Slide",
+   "title": "Synthetic Study of Template Migration",
+   "images": [],
+   "has_table": false
+  },
+  {
+   "source_slide": 2,
+   "new_slide": 2,
+   "type": "content",
+   "layout": "Title and Content",
+   "title": "Background",
+   "images": [],
+   "has_table": false
+  },
+  {
+   "source_slide": 3,
+   "new_slide": 3,
+   "type": "content",
+   "layout": "Title and Content",
+   "title": "Method",
+   "images": [],
+   "has_table": false
+  },
+  {
+   "source_slide": 4,
+   "new_slide": 4,
+   "type": "section",
+   "layout": "Section Header",
+   "title": "Results",
+   "images": [],
+   "has_table": false
+  },
+  {
+   "source_slide": 5,
+   "new_slide": 5,
+   "type": "figure",
+   "layout": "Picture with Caption",
+   "title": "Figure 1. Synthetic result curve",
+   "images": [
+    "assets/slide05_img1.png"
+   ],
+   "has_table": false
+  },
+  {
+   "source_slide": 6,
+   "new_slide": 6,
+   "type": "table",
+   "layout": "Title Only",
+   "title": "Table 1. Synthetic ablation results",
+   "images": [],
+   "has_table": true
+  },
+  {
+   "source_slide": 7,
+   "new_slide": 7,
+   "type": "content",
+   "layout": "Title and Content",
+   "title": "Result Highlights",
+   "images": [],
+   "has_table": false
+  },
+  {
+   "source_slide": 8,
+   "new_slide": 8,
+   "type": "content",
+   "layout": "Title and Content",
+   "title": "Limitations",
+   "images": [],
+   "has_table": false
+  }
+ ],
+ "dropped": []
+}

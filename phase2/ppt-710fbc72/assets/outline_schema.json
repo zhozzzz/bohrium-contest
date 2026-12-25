@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "paper-to-slides outline (evidence-anchored)",
+  "title": "paper/deck-to-slides outline (evidence-anchored, v3)",
   "type": "object",
   "required": ["case_id", "mainline", "slides"],
   "properties": {
@@ -9,6 +9,13 @@
     "audience": {"type": "string"},
     "duration_min": {"type": "number"},
     "slide_limit": {"type": "integer", "minimum": 3},
+    "draft": {"type": "boolean", "description": "true = 由 outline_draft 自动起草，建议人工改写"},
+    "migration": {"type": "boolean", "description": "true = 内容来自起始稿（migrate 路线）"},
+    "source": {"type": "object", "description": "顶层来源：kind=starting_deck|paper；deck/template 路径（v3）"},
+    "uncertainty": {
+      "type": "array",
+      "items": {"type": "object", "properties": {"category": {"type": "string"}, "detail": {"type": "string"}}}
+    },
     "mainline": {
       "type": "object",
       "required": ["question", "method", "key_result", "limitation"],
@@ -28,23 +35,40 @@
           "id": {"type": "integer"},
           "type": {"type": "string",
                    "enum": ["title", "section", "agenda", "question", "method", "result",
-                            "figure", "table", "limitation", "summary"]},
+                            "figure", "table", "limitation", "summary", "content"]},
           "title": {"type": "string", "maxLength": 90},
           "claim": {"type": "string"},
           "bullets": {"type": "array", "maxItems": 5, "items": {"type": "string"}},
           "caption": {"type": "string", "description": "图/表页的题注（用论文原题注，截断到一行）"},
-          "image": {"type": "string", "description": "图/表页的图片路径（相对 outline 所在目录或绝对路径）"},
+          "image": {"type": "string", "description": "图/表页的首张图片路径（相对 outline 所在目录或绝对路径）"},
+          "images": {"type": "array", "items": {"type": "string"},
+                     "description": "多图页的全部图片路径（v3；首张也可同时写在 image）"},
           "table": {"type": "object",
                     "properties": {"columns": {"type": "array"}, "rows": {"type": "array"}}},
+          "charts": {"type": "array", "description": "起始稿里的 chart 对象记录（不重建数据，记 uncertainty）"},
+          "source": {
+            "type": "object",
+            "description": "起始稿页定位（v3 migrate）：deck/slide/layout/source_title/notes_origin",
+            "properties": {
+              "deck": {"type": "string"}, "slide": {"type": "integer"},
+              "layout": {"type": "string"}, "source_title": {"type": "string"},
+              "notes_origin": {"type": "string", "enum": ["source", "generated"]}
+            }
+          },
+          "source_title": {"type": "string", "description": "标题被按单位截断前的原文"},
+          "source_notes": {"type": "string", "description": "原备注因超长被截断时，全文另存在此处（work/source_notes.json 也有全文）"},
           "evidence": {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0,
+            "description": "除 title/section/agenda 外至少 1 条；page 是 ground 页号，quote 必须逐字取自该页",
             "items": {
               "type": "object",
               "required": ["page", "quote"],
               "properties": {
                 "page": {"type": "integer", "minimum": 1},
                 "kind": {"enum": ["text", "figure", "table", "section"]},
+                "source": {"enum": ["paper", "deck"],
+                           "description": "可选（v3 migrate）：paper=按论文 ground 核验；deck/缺省=按起始稿 ground 核验"},
                 "ref": {"type": "string", "examples": ["Figure 2", "Section 3.2", "Table 1"]},
                 "quote": {"type": "string", "description": "必须是该页文本的逐字子串（>=12 字符）"}
               }

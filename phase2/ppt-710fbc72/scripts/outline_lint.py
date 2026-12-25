@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """outline_lint.py — 页级大纲的证据闸门（建 deck 之前必须先通过）。
 
-检查（任何一条 FAIL 都不允许进入建稿阶段）:
+检查（FAIL 会记录进 selfcheck 并让 result 降 partial；run.py 仍会建 partial deck 保留可编辑产物）:
   E1  slide 的每条 evidence.quote 必须是该 evidence.page 页文本的逐字子串
       （空白/连字符/引号归一化后比较）——防"引用的原文不存在"；
   E2  页面文字里的每个数字都必须能在论文全文中找到——防数字被改写/编造；
@@ -13,12 +13,13 @@
 
 用法:
   python scripts/outline_lint.py --outline work/outline.json --ground work/ground/ground.json \
-      --out work/selfcheck_lint.json
+      --out work/selfcheck_lint.json [--paper-ground work/ground_paper/ground.json]
 
 退出码: 0 通过；4 未通过（打印失败项）。
 """
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -54,6 +55,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outline", required=True)
     ap.add_argument("--ground", required=True)
+    ap.add_argument("--paper-ground", default="",
+                    help="可选：论文 ground；evidence.source='paper' 时按论文页核验，E3 题注白名单合并")
     ap.add_argument("--out", required=True)
     ap.add_argument("--budget", default="")
     args = ap.parse_args()
@@ -68,16 +71,29 @@ def main():
     outline = json.load(open(args.outline, encoding="utf-8"))
     ground = json.load(open(args.ground, encoding="utf-8"))
     pages = {p["page"]: norm(p["text"]) for p in ground["pages"]}
-    full_text = " ".join(pages.values())
+    paper_pages = {}
+    paper = None
+    if args.paper_ground and os.path.exists(args.paper_ground):
+        try:
+            paper = json.load(open(args.paper_ground, encoding="utf-8"))
+            paper_pages = {p["page"]: norm(p["text"]) for p in paper.get("pages", [])}
+        except Exception:  # noqa: BLE001
+            paper = None
+    full_text = " ".join(list(pages.values()) + list(paper_pages.values()))
     caption_refs = set()
     for c in ground.get("captions", []):
+        if c.get("num"):
+            caption_refs.add(str(c["num"]).lower())
+    for c in (paper or {}).get("captions", []):
         if c.get("num"):
             caption_refs.add(str(c["num"]).lower())
 
     errors, warnings = [], []
     stats = {"slides": 0, "slides_with_evidence": 0, "quotes": 0, "quotes_verified": 0,
+             "paper_quotes": 0, "paper_quotes_verified": 0,
              "numbers_checked": 0, "numbers_traceable": 0, "untraceable": [],
-             "missing_refs": [], "notes_overlap_max": 0.0, "max_body_units": 0}
+             "missing_refs": [], "notes_overlap_max": 0.0, "max_body_units": 0,
+             "notes_verbatim_from_source": []}
 
     slides = outline.get("slides", [])
     stats["slides"] = len(slides)
@@ -114,17 +130,31 @@ def main():
             stats["quotes"] += 1
             pg = ev.get("page")
             q = norm(ev.get("quote", ""))
-            if not isinstance(pg, int) or pg not in pages:
-                errors.append("E1 slide %s evidence page %r out of range" % (sid, pg))
+            src = str(ev.get("source", "") or "").lower()
+            use_pages = pages
+            use_label = "deck"
+            if src == "paper" and paper_pages:
+                use_pages = paper_pages
+                use_label = "paper"
+                stats["paper_quotes"] += 1
+            elif src == "paper":
+                warnings.append("slide %s evidence source=paper but no --paper-ground; using deck ground"
+                                % sid)
+            if not isinstance(pg, int) or pg not in use_pages:
+                errors.append("E1 slide %s evidence page %r out of range (%s ground)"
+                              % (sid, pg, use_label))
                 continue
             if len(q) < 12:
                 errors.append("E1 slide %s quote too short (<12 chars)" % sid)
                 continue
-            if q in pages[pg]:
+            if q in use_pages[pg]:
                 stats["quotes_verified"] += 1
+                if src == "paper" and paper_pages:
+                    stats["paper_quotes_verified"] += 1
             else:
-                errors.append("E1 slide %s quote NOT FOUND verbatim on p%d: %r"
-                              % (sid, pg, ev.get("quote", "")[:80]))
+                errors.append("E1 slide %s quote NOT FOUND verbatim on p%d (%s): %r"
+                              % (sid, pg, use_label,
+                                 ev.get("quote", "")[:80]))
 
         # E2 数字可追溯（只看页面可见文字：title/claim/bullets）
         visible = " ".join([title, claim] + list(bullets))
@@ -155,8 +185,15 @@ def main():
                 ov = len(overlap) / max(1, len(ng))
             stats["notes_overlap_max"] = max(stats["notes_overlap_max"], ov)
             if ov > budget["notes_overlap_max"]:
-                errors.append("E5 slide %s notes repeat slide text (overlap %.2f > %.2f)"
-                              % (sid, ov, budget["notes_overlap_max"]))
+                origin = (s.get("source") or {}).get("notes_origin")
+                if origin == "source":
+                    stats["notes_verbatim_from_source"].append(sid)
+                    warnings.append("slide %s keeps verbatim source notes (overlap %.2f > %.2f); "
+                                    "allowed because the notes come from the starting deck"
+                                    % (sid, ov, budget["notes_overlap_max"]))
+                else:
+                    errors.append("E5 slide %s notes repeat slide text (overlap %.2f > %.2f)"
+                                  % (sid, ov, budget["notes_overlap_max"]))
 
         # E6 密度
         if len(bullets) > budget["max_bullets"]:
