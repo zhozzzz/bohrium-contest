@@ -1,0 +1,107 @@
+{
+ "case_id": "g04-syn-bi-svg",
+ "language_required": "bilingual",
+ "n_targets": 3,
+ "n_exact": 3,
+ "n_language_ok": 3,
+ "n_fit_ok": 3,
+ "all_exact": true,
+ "all_language_ok": true,
+ "all_fit": true,
+ "image_route": "svg_text_replace",
+ "updated_image": "/app/output\\updated.svg",
+ "items": [
+  {
+   "label_id": "L1",
+   "position_bbox": [
+    30.0,
+    20.0,
+    240.0,
+    46.0
+   ],
+   "original_text": "抗压强度 (MPa)",
+   "required_text": {
+    "zh": "抗压强度 (MPa)",
+    "en": "Compressive strength (MPa)"
+   },
+   "actual_rendered_text": "抗压强度 (MPa) Compressive strength (MPa)",
+   "exact_match": true,
+   "language_required": "bilingual",
+   "language_ok": true,
+   "font": [
+    "Noto Sans CJK SC"
+   ],
+   "font_size": 13.0,
+   "n_lines": 2,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  },
+  {
+   "label_id": "L2",
+   "position_bbox": [
+    230.0,
+    316.0,
+    180.0,
+    44.0
+   ],
+   "original_text": "水灰比",
+   "required_text": {
+    "zh": "水灰比",
+    "en": "Water–binder ratio"
+   },
+   "actual_rendered_text": "水灰比 Water–binder ratio",
+   "exact_match": true,
+   "language_required": "bilingual",
+   "language_ok": true,
+   "font": [
+    "Noto Sans CJK SC"
+   ],
+   "font_size": 16.0,
+   "n_lines": 2,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  },
+  {
+   "label_id": "L3",
+   "position_bbox": [
+    400.0,
+    316.0,
+    140.0,
+    44.0
+   ],
+   "original_text": "龄期",
+   "required_text": {
+    "zh": "龄期",
+    "en": "Curing age"
+   },
+   "actual_rendered_text": "龄期 Curing age",
+   "exact_match": true,
+   "language_required": "bilingual",
+   "language_ok": true,
+   "font": [
+    "Noto Sans CJK SC"
+   ],
+   "font_size": 16.0,
+   "n_lines": 2,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  }
+ ],
+ "summary": {
+  "n_targets": 3,
+  "n_exact": 3,
+  "n_language_ok": 3,
+  "n_fit_ok": 3,
+  "language": "bilingual",
+  "route": "svg_text_replace"
+ },
+ "summary_text": [
+  "共 3 个目标标签：逐字一致 3，语言版本符合 3，框内放得下 3。"
+ ]
+}

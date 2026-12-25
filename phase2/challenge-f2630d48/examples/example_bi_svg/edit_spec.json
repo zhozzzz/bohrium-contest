@@ -1,0 +1,107 @@
+{
+ "case_id": "g04-syn-bi-svg",
+ "language": "bilingual",
+ "source_image": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-f2630d48\\work\\selftest\\input\\bi_svg\\figure.svg",
+ "canvas": [
+  640.0,
+  400.0
+ ],
+ "edits": [
+  {
+   "id": "L1",
+   "bbox": [
+    30.0,
+    20.0,
+    240.0,
+    46.0
+   ],
+   "old_text": "抗压强度 (MPa)",
+   "new_text": "抗压强度 (MPa) Compressive strength (MPa)",
+   "lines": [
+    {
+     "text": "抗压强度 (MPa)",
+     "size": 13.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 87.88
+    },
+    {
+     "text": "Compressive strength (MPa)",
+     "size": 11.7,
+     "font": "Arial",
+     "lang": "en",
+     "w": 152.57
+    }
+   ],
+   "font_size": 13.0,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  },
+  {
+   "id": "L2",
+   "bbox": [
+    230.0,
+    316.0,
+    180.0,
+    44.0
+   ],
+   "old_text": "水灰比",
+   "new_text": "水灰比 Water–binder ratio",
+   "lines": [
+    {
+     "text": "水灰比",
+     "size": 16.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 48.0
+    },
+    {
+     "text": "Water–binder ratio",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 134.21
+    }
+   ],
+   "font_size": 16.0,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  },
+  {
+   "id": "L3",
+   "bbox": [
+    400.0,
+    316.0,
+    140.0,
+    44.0
+   ],
+   "old_text": "龄期",
+   "new_text": "龄期 Curing age",
+   "lines": [
+    {
+     "text": "龄期",
+     "size": 16.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 32.0
+    },
+    {
+     "text": "Curing age",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 73.15
+    }
+   ],
+   "font_size": 16.0,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  }
+ ],
+ "hard_constraints": [
+  "只改目标文字",
+  "不翻译/不删限定语",
+  "语言版本严格=bilingual",
+  "非目标图形不变"
+ ]
+}

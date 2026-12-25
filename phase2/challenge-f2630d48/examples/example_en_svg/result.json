@@ -1,0 +1,193 @@
+{
+ "case_id": "g04-syn-en-svg",
+ "status": "success",
+ "task": "柱状图标签拼写/单位修正（合成样例）",
+ "language": "en",
+ "artifacts": {
+  "label_plan": "/app/output\\label_plan.json",
+  "updated_svg": "/app/output\\updated.svg",
+  "updated_image": "/app/output\\updated.svg",
+  "prompt": "/app/output\\prompt_for_image_model.md",
+  "label_check": "/app/output\\label_check.json",
+  "edit_spec": "/app/output\\edit_spec.json",
+  "report": "/app/output\\report.md",
+  "result_json": "/app/output\\result.json",
+  "required_files": {
+   "label_check.json": "/app/output\\label_check.json"
+  },
+  "run_log": "/app/output\\run_log.txt"
+ },
+ "summary": [
+  "共 3 个目标标签：逐字一致 3，语言版本符合 3，框内放得下 3。"
+ ],
+ "n_targets": 3,
+ "labels": [
+  {
+   "id": "L1",
+   "original": "Temprature (°C)",
+   "text": "Temperature (°C)",
+   "exact": true,
+   "language_ok": true
+  },
+  {
+   "id": "L2",
+   "original": "Presure (kPa)",
+   "text": "Pressure (kPa)",
+   "exact": true,
+   "language_ok": true
+  },
+  {
+   "id": "L3",
+   "original": "Sampl",
+   "text": "Sample ID",
+   "exact": true,
+   "language_ok": true
+  }
+ ],
+ "label_check": {
+  "case_id": "g04-syn-en-svg",
+  "language_required": "en",
+  "n_targets": 3,
+  "n_exact": 3,
+  "n_language_ok": 3,
+  "n_fit_ok": 3,
+  "all_exact": true,
+  "all_language_ok": true,
+  "all_fit": true,
+  "image_route": "svg_text_replace",
+  "updated_image": "/app/output\\updated.svg",
+  "items": [
+   {
+    "label_id": "L1",
+    "position_bbox": [
+     150.0,
+     20.0,
+     220.0,
+     30.0
+    ],
+    "original_text": "Temprature (°C)",
+    "required_text": {
+     "zh": "",
+     "en": "Temperature (°C)"
+    },
+    "actual_rendered_text": "Temperature (°C)",
+    "exact_match": true,
+    "language_required": "en",
+    "language_ok": true,
+    "font": [
+     "Arial"
+    ],
+    "font_size": 16.0,
+    "n_lines": 1,
+    "fits_in_box": true,
+    "inside_canvas": true,
+    "overlaps": [],
+    "notes": []
+   },
+   {
+    "label_id": "L2",
+    "position_bbox": [
+     0.0,
+     160.0,
+     160.0,
+     28.0
+    ],
+    "original_text": "Presure (kPa)",
+    "required_text": {
+     "zh": "",
+     "en": "Pressure (kPa)"
+    },
+    "actual_rendered_text": "Pressure (kPa)",
+    "exact_match": true,
+    "language_required": "en",
+    "language_ok": true,
+    "font": [
+     "Arial"
+    ],
+    "font_size": 15.4,
+    "n_lines": 1,
+    "fits_in_box": true,
+    "inside_canvas": true,
+    "overlaps": [],
+    "notes": []
+   },
+   {
+    "label_id": "L3",
+    "position_bbox": [
+     220.0,
+     312.0,
+     140.0,
+     26.0
+    ],
+    "original_text": "Sampl",
+    "required_text": {
+     "zh": "",
+     "en": "Sample ID"
+    },
+    "actual_rendered_text": "Sample ID",
+    "exact_match": true,
+    "language_required": "en",
+    "language_ok": true,
+    "font": [
+     "Arial"
+    ],
+    "font_size": 14.3,
+    "n_lines": 1,
+    "fits_in_box": true,
+    "inside_canvas": true,
+    "overlaps": [],
+    "notes": []
+   }
+  ],
+  "summary": {
+   "n_targets": 3,
+   "n_exact": 3,
+   "n_language_ok": 3,
+   "n_fit_ok": 3,
+   "language": "en",
+   "route": "svg_text_replace"
+  },
+  "summary_text": [
+   "共 3 个目标标签：逐字一致 3，语言版本符合 3，框内放得下 3。"
+  ]
+ },
+ "checks": {
+  "n_targets": 3,
+  "n_exact": 3,
+  "n_language_ok": 3,
+  "n_fit_ok": 3,
+  "language": "en",
+  "route": "svg_text_replace"
+ },
+ "uncertainty": [
+  "字宽为估算值（em 系数），实际字体渲染宽度可能与估算有 ±5–10% 差异；位图合成仅在装了 Pillow 且找到字体时进行。"
+ ],
+ "change_log": [
+  {
+   "step": "plan",
+   "what": "解析 3 个目标标签，语言=en，字体 zh=Noto Sans CJK SC / en=Arial"
+  },
+  {
+   "step": "check",
+   "what": "labels 3；逐字一致 3；语言 OK 3；放得下 3；route=svg_text_replace"
+  }
+ ],
+ "evidence": {
+  "case": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-f2630d48\\work\\selftest\\input\\en_svg\\case.json",
+  "input_image": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-f2630d48\\work\\selftest\\input\\en_svg\\figure.svg",
+  "scripts": [
+   "scripts/run_g04.py",
+   "scripts/layout_kit.py"
+  ]
+ },
+ "updated_image": "/app/output\\updated.svg",
+ "report": "/app/output\\report.md",
+ "required_files": [
+  "label_check.json"
+ ],
+ "output_contract_notes": [
+  "updated_image",
+  "report",
+  "required_files"
+ ]
+}

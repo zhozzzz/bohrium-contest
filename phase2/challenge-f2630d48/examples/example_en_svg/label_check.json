@@ -1,0 +1,107 @@
+{
+ "case_id": "g04-syn-en-svg",
+ "language_required": "en",
+ "n_targets": 3,
+ "n_exact": 3,
+ "n_language_ok": 3,
+ "n_fit_ok": 3,
+ "all_exact": true,
+ "all_language_ok": true,
+ "all_fit": true,
+ "image_route": "svg_text_replace",
+ "updated_image": "/app/output\\updated.svg",
+ "items": [
+  {
+   "label_id": "L1",
+   "position_bbox": [
+    150.0,
+    20.0,
+    220.0,
+    30.0
+   ],
+   "original_text": "Temprature (°C)",
+   "required_text": {
+    "zh": "",
+    "en": "Temperature (°C)"
+   },
+   "actual_rendered_text": "Temperature (°C)",
+   "exact_match": true,
+   "language_required": "en",
+   "language_ok": true,
+   "font": [
+    "Arial"
+   ],
+   "font_size": 16.0,
+   "n_lines": 1,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  },
+  {
+   "label_id": "L2",
+   "position_bbox": [
+    0.0,
+    160.0,
+    160.0,
+    28.0
+   ],
+   "original_text": "Presure (kPa)",
+   "required_text": {
+    "zh": "",
+    "en": "Pressure (kPa)"
+   },
+   "actual_rendered_text": "Pressure (kPa)",
+   "exact_match": true,
+   "language_required": "en",
+   "language_ok": true,
+   "font": [
+    "Arial"
+   ],
+   "font_size": 15.4,
+   "n_lines": 1,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  },
+  {
+   "label_id": "L3",
+   "position_bbox": [
+    220.0,
+    312.0,
+    140.0,
+    26.0
+   ],
+   "original_text": "Sampl",
+   "required_text": {
+    "zh": "",
+    "en": "Sample ID"
+   },
+   "actual_rendered_text": "Sample ID",
+   "exact_match": true,
+   "language_required": "en",
+   "language_ok": true,
+   "font": [
+    "Arial"
+   ],
+   "font_size": 14.3,
+   "n_lines": 1,
+   "fits_in_box": true,
+   "inside_canvas": true,
+   "overlaps": [],
+   "notes": []
+  }
+ ],
+ "summary": {
+  "n_targets": 3,
+  "n_exact": 3,
+  "n_language_ok": 3,
+  "n_fit_ok": 3,
+  "language": "en",
+  "route": "svg_text_replace"
+ },
+ "summary_text": [
+  "共 3 个目标标签：逐字一致 3，语言版本符合 3，框内放得下 3。"
+ ]
+}

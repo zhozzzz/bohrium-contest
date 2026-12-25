@@ -1,0 +1,49 @@
+{
+ "case_id": "g04-syn-en-svg",
+ "title": "柱状图标签拼写/单位修正（合成样例）",
+ "image": "figure.svg",
+ "language": "en",
+ "labels": [
+  {
+   "id": "L1",
+   "original": "Temprature (°C)",
+   "replacement": "Temperature (°C)",
+   "bbox": [
+    150,
+    20,
+    220,
+    30
+   ]
+  },
+  {
+   "id": "L2",
+   "original": "Presure (kPa)",
+   "replacement": "Pressure (kPa)",
+   "bbox": [
+    0,
+    160,
+    160,
+    28
+   ]
+  },
+  {
+   "id": "L3",
+   "original": "Sampl",
+   "replacement": "Sample ID",
+   "bbox": [
+    220,
+    312,
+    140,
+    26
+   ]
+  }
+ ],
+ "output_contract": {
+  "updated_image": "修改后的图路径",
+  "label_check": "标签核对结果路径",
+  "report": "报告路径",
+  "required_files": [
+   "label_check.json"
+  ]
+ }
+}

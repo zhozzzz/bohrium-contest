@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+<rect x="0" y="0" width="640" height="400" fill="#ffffff"/>
+<rect x="120" y="200" width="60" height="140" fill="#4c78a8"/>
+<rect x="220" y="150" width="60" height="190" fill="#f58518"/>
+<rect x="320" y="110" width="60" height="230" fill="#54a24b"/>
+<line x1="90" y1="340" x2="600" y2="340" stroke="#333333" stroke-width="1.5"/>
+<line x1="90" y1="60" x2="90" y2="340" stroke="#333333" stroke-width="1.5"/>
+<text x="90" y="380" font-family="Arial" font-size="13" fill="#333">Test group</text>
+<text x="180" y="40" font-family="Arial" font-size="13" fill="#333">Temprature (°C)</text>
+<text x="20" y="180" font-family="Arial" font-size="13" fill="#333">Presure (kPa)</text>
+<text x="240" y="330" font-family="Arial" font-size="13" fill="#333">Sampl</text>
+</svg>

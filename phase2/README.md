@@ -17,6 +17,7 @@
 | [challenge-cf1995b5](challenge-cf1995b5/) | 实验方案生成与优化 | `run.py`：读 case（时间/预算/价目/排期/参数允许域/候选方案）→ 候选排序（先可行，再比预算与关键路径）或 `/app/work/plan.json` → `check_plan` V1–V12（六类要素+关键路径+预算+参数域）→ `plan.md` + `result.json` |
 | [agent-6aefb2fd](agent-6aefb2fd/) | 多步骤数据分析 Agent：给出结果，也保留计算依据 | `data-analysis-flow`：`run_analysis.py` 一条命令五段（导入→画像→R1–R6 清洗留痕→描述/相关/分组检验/OLS→纯 SVG 图表）+ `report.md` 数字与 `stats.json` 同源 + `result.json` 合并 `output_contract` + `check_output.py` 自查 |
 | [agent-f8fb8bda](agent-f8fb8bda/) | 深度研究 Agent：综合证据，也说明边界 | `deep-research-evidence`：子问题拆解（带依赖）→ IDF 加权检索 + 可复跑检索日志 → 逐字引文证据矩阵（`check_evidence.py` 回链 1.000）→ 覆盖矩阵/冲突比较表/由缺口推出的研究空白 → 每条结论挂证据 id |
+G04 文字修正与中英双语排版 | `figure-text-bilingual-layout`：run_g04.py 一条命令（语言/标签/对照表解析→换行+字号阶梯拟合→SVG 文字层替换/叠加 + Pillow 可选合成→label_check.json→result.json）+ check_output 硬检查（逐字一致/语言版本/无重叠/非目标文字未改）
 
 ## 怎么用
 

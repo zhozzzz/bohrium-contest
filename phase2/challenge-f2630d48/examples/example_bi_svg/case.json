@@ -1,0 +1,52 @@
+{
+ "case_id": "g04-syn-bi-svg",
+ "title": "柱状图标签中英双语排版（合成样例）",
+ "image": "figure.svg",
+ "language": "bilingual",
+ "glossary": {
+  "龄期": {
+   "zh": "龄期",
+   "en": "Curing age"
+  }
+ },
+ "labels": [
+  {
+   "id": "L1",
+   "original": "抗压强度 (MPa)",
+   "text_zh": "抗压强度 (MPa)",
+   "text_en": "Compressive strength (MPa)",
+   "bbox": [
+    30,
+    20,
+    240,
+    46
+   ]
+  },
+  {
+   "id": "L2",
+   "original": "水灰比",
+   "bilingual": "水灰比 | Water–binder ratio",
+   "bbox": [
+    230,
+    316,
+    180,
+    44
+   ]
+  },
+  {
+   "id": "L3",
+   "original": "龄期",
+   "bbox": [
+    400,
+    316,
+    140,
+    44
+   ]
+  }
+ ],
+ "output_contract": {
+  "updated_image": "图",
+  "label_check": "核对",
+  "report": "报告"
+ }
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+<rect x="0" y="0" width="640" height="400" fill="#ffffff"/>
+<rect x="140" y="180" width="70" height="160" fill="#e45756"/>
+<rect x="260" y="130" width="70" height="210" fill="#72b7b2"/>
+<line x1="100" y1="340" x2="600" y2="340" stroke="#333333"/>
+<text x="100" y="366" font-family="Arial" font-size="13" fill="#333">Group</text>
+<text x="40" y="40" font-family="Arial" font-size="13.0" fill="#333"><tspan x="40" dy="0">抗压强度 (MPa)</tspan><tspan x="40" dy="1.22em">Compressive strength (MPa)</tspan></text>
+<text x="260" y="340" font-family="Arial" font-size="16.0" fill="#333"><tspan x="260" dy="0">水灰比</tspan><tspan x="260" dy="1.22em">Water–binder ratio</tspan></text>
+<text x="420" y="340" font-family="Arial" font-size="16.0" fill="#333"><tspan x="420" dy="0">龄期</tspan><tspan x="420" dy="1.22em">Curing age</tspan></text>
+</svg>

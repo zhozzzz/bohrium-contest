@@ -1,0 +1,155 @@
+{
+ "case_id": "g04-syn-bi-svg",
+ "language": "bilingual",
+ "canvas": [
+  640.0,
+  400.0
+ ],
+ "labels": [
+  {
+   "id": "L1",
+   "original": "抗压强度 (MPa)",
+   "language": "bilingual",
+   "required_text": {
+    "zh": "抗压强度 (MPa)",
+    "en": "Compressive strength (MPa)"
+   },
+   "lines": [
+    {
+     "text": "抗压强度 (MPa)",
+     "size": 13.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 87.88
+    },
+    {
+     "text": "Compressive strength (MPa)",
+     "size": 11.7,
+     "font": "Arial",
+     "lang": "en",
+     "w": 152.57
+    }
+   ],
+   "font_size": 13.0,
+   "n_lines": 2,
+   "block_w": 152.57,
+   "block_h": 30.13,
+   "fits": true,
+   "bbox": [
+    30.0,
+    20.0,
+    240.0,
+    46.0
+   ],
+   "x": 150.0,
+   "y_top": 27.94,
+   "anchor": "middle",
+   "text_source": "given",
+   "language_ok": true,
+   "language_detail": "要求中英双语（中文行 有 / 英文行 有）",
+   "actual_text": "抗压强度 (MPa) Compressive strength (MPa)",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  },
+  {
+   "id": "L2",
+   "original": "水灰比",
+   "language": "bilingual",
+   "required_text": {
+    "zh": "水灰比",
+    "en": "Water–binder ratio"
+   },
+   "lines": [
+    {
+     "text": "水灰比",
+     "size": 16.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 48.0
+    },
+    {
+     "text": "Water–binder ratio",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 134.21
+    }
+   ],
+   "font_size": 16.0,
+   "n_lines": 2,
+   "block_w": 134.21,
+   "block_h": 37.09,
+   "fits": true,
+   "bbox": [
+    230.0,
+    316.0,
+    180.0,
+    44.0
+   ],
+   "x": 320.0,
+   "y_top": 319.45,
+   "anchor": "middle",
+   "text_source": "bilingual_field",
+   "language_ok": true,
+   "language_detail": "要求中英双语（中文行 有 / 英文行 有）",
+   "actual_text": "水灰比 Water–binder ratio",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  },
+  {
+   "id": "L3",
+   "original": "龄期",
+   "language": "bilingual",
+   "required_text": {
+    "zh": "龄期",
+    "en": "Curing age"
+   },
+   "lines": [
+    {
+     "text": "龄期",
+     "size": 16.0,
+     "font": "Noto Sans CJK SC",
+     "lang": "zh",
+     "w": 32.0
+    },
+    {
+     "text": "Curing age",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 73.15
+    }
+   ],
+   "font_size": 16.0,
+   "n_lines": 2,
+   "block_w": 73.15,
+   "block_h": 37.09,
+   "fits": true,
+   "bbox": [
+    400.0,
+    316.0,
+    140.0,
+    44.0
+   ],
+   "x": 470.0,
+   "y_top": 319.45,
+   "anchor": "middle",
+   "text_source": "glossary:龄期",
+   "language_ok": true,
+   "language_detail": "要求中英双语（中文行 有 / 英文行 有）",
+   "actual_text": "龄期 Curing age",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  }
+ ],
+ "glossary_used": [
+  "glossary:龄期"
+ ],
+ "fonts": {
+  "zh": "Noto Sans CJK SC",
+  "en": "Arial"
+ }
+}

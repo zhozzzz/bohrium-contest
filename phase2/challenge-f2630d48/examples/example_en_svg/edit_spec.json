@@ -1,0 +1,86 @@
+{
+ "case_id": "g04-syn-en-svg",
+ "language": "en",
+ "source_image": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-f2630d48\\work\\selftest\\input\\en_svg\\figure.svg",
+ "canvas": [
+  640.0,
+  400.0
+ ],
+ "edits": [
+  {
+   "id": "L1",
+   "bbox": [
+    150.0,
+    20.0,
+    220.0,
+    30.0
+   ],
+   "old_text": "Temprature (°C)",
+   "new_text": "Temperature (°C)",
+   "lines": [
+    {
+     "text": "Temperature (°C)",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 116.06
+    }
+   ],
+   "font_size": 16.0,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  },
+  {
+   "id": "L2",
+   "bbox": [
+    0.0,
+    160.0,
+    160.0,
+    28.0
+   ],
+   "old_text": "Presure (kPa)",
+   "new_text": "Pressure (kPa)",
+   "lines": [
+    {
+     "text": "Pressure (kPa)",
+     "size": 13.86,
+     "font": "Arial",
+     "lang": "en",
+     "w": 95.91
+    }
+   ],
+   "font_size": 15.4,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  },
+  {
+   "id": "L3",
+   "bbox": [
+    220.0,
+    312.0,
+    140.0,
+    26.0
+   ],
+   "old_text": "Sampl",
+   "new_text": "Sample ID",
+   "lines": [
+    {
+     "text": "Sample ID",
+     "size": 12.87,
+     "font": "Arial",
+     "lang": "en",
+     "w": 61.78
+    }
+   ],
+   "font_size": 14.3,
+   "font_zh": "Noto Sans CJK SC",
+   "font_en": "Arial"
+  }
+ ],
+ "hard_constraints": [
+  "只改目标文字",
+  "不翻译/不删限定语",
+  "语言版本严格=en",
+  "非目标图形不变"
+ ]
+}

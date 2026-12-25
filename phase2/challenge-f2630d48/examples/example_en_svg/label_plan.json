@@ -1,0 +1,132 @@
+{
+ "case_id": "g04-syn-en-svg",
+ "language": "en",
+ "canvas": [
+  640.0,
+  400.0
+ ],
+ "labels": [
+  {
+   "id": "L1",
+   "original": "Temprature (°C)",
+   "language": "en",
+   "required_text": {
+    "zh": "",
+    "en": "Temperature (°C)"
+   },
+   "lines": [
+    {
+     "text": "Temperature (°C)",
+     "size": 14.4,
+     "font": "Arial",
+     "lang": "en",
+     "w": 116.06
+    }
+   ],
+   "font_size": 16.0,
+   "n_lines": 1,
+   "block_w": 116.06,
+   "block_h": 17.57,
+   "fits": true,
+   "bbox": [
+    150.0,
+    20.0,
+    220.0,
+    30.0
+   ],
+   "x": 260.0,
+   "y_top": 26.21,
+   "anchor": "middle",
+   "text_source": "given",
+   "language_ok": true,
+   "language_detail": "要求英文：英文且无中文",
+   "actual_text": "Temperature (°C)",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  },
+  {
+   "id": "L2",
+   "original": "Presure (kPa)",
+   "language": "en",
+   "required_text": {
+    "zh": "",
+    "en": "Pressure (kPa)"
+   },
+   "lines": [
+    {
+     "text": "Pressure (kPa)",
+     "size": 13.86,
+     "font": "Arial",
+     "lang": "en",
+     "w": 95.91
+    }
+   ],
+   "font_size": 15.4,
+   "n_lines": 1,
+   "block_w": 95.91,
+   "block_h": 16.91,
+   "fits": true,
+   "bbox": [
+    0.0,
+    160.0,
+    160.0,
+    28.0
+   ],
+   "x": 80.0,
+   "y_top": 165.54,
+   "anchor": "middle",
+   "text_source": "given",
+   "language_ok": true,
+   "language_detail": "要求英文：英文且无中文",
+   "actual_text": "Pressure (kPa)",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  },
+  {
+   "id": "L3",
+   "original": "Sampl",
+   "language": "en",
+   "required_text": {
+    "zh": "",
+    "en": "Sample ID"
+   },
+   "lines": [
+    {
+     "text": "Sample ID",
+     "size": 12.87,
+     "font": "Arial",
+     "lang": "en",
+     "w": 61.78
+    }
+   ],
+   "font_size": 14.3,
+   "n_lines": 1,
+   "block_w": 61.78,
+   "block_h": 15.7,
+   "fits": true,
+   "bbox": [
+    220.0,
+    312.0,
+    140.0,
+    26.0
+   ],
+   "x": 290.0,
+   "y_top": 317.15,
+   "anchor": "middle",
+   "text_source": "given",
+   "language_ok": true,
+   "language_detail": "要求英文：英文且无中文",
+   "actual_text": "Sample ID",
+   "exact_match": true,
+   "notes": [],
+   "inside_canvas": true
+  }
+ ],
+ "glossary_used": [],
+ "fonts": {
+  "zh": "Noto Sans CJK SC",
+  "en": "Arial"
+ }
+}
