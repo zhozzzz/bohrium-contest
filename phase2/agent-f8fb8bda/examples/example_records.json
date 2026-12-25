@@ -1,0 +1,57 @@
+[
+ {
+  "record_id": "R1",
+  "source_id": "s01_immersion_2021",
+  "title": "热浸 Zn-Al 涂层 5% NaCl 浸泡",
+  "year": "2021",
+  "population": "船用钢试样 n=12",
+  "method": "失重实验 + EIS",
+  "condition": "5% NaCl 浸泡 30 天",
+  "outcome": "腐蚀速率降低 62%（p<0.01）",
+  "limitation": "仅 30 天，未涉及破损与长期老化"
+ },
+ {
+  "record_id": "R2",
+  "source_id": "s02_eis_2022",
+  "title": "Zn-Al 涂层 EIS 研究",
+  "year": "2022",
+  "population": "涂层钢试样 n=5",
+  "method": "EIS（三电极）",
+  "condition": "3.5% NaCl 浸泡 7 天",
+  "outcome": "电荷转移电阻 4.8 倍，腐蚀电流降低约 80%",
+  "limitation": "样本量小，仅 7 天"
+ },
+ {
+  "record_id": "R3",
+  "source_id": "s03_field_2023",
+  "title": "海洋大气 12 个月暴露",
+  "year": "2023",
+  "population": "每组 6 个平行样",
+  "method": "现场暴晒称重",
+  "condition": "厦门海洋大气暴晒 12 个月",
+  "outcome": "腐蚀速率差异无显著（p=0.42）",
+  "limitation": "单一站点，12 个月"
+ },
+ {
+  "record_id": "R4",
+  "source_id": "s04_review_2020",
+  "title": "作用机制综述",
+  "year": "2020",
+  "population": "多研究综述",
+  "method": "文献综述",
+  "condition": "海洋环境",
+  "outcome": "屏障 + 牺牲阳极两类机制；不同方法结论差异较大",
+  "limitation": "未定量合并"
+ },
+ {
+  "record_id": "R5",
+  "source_id": "s05_humid_2024",
+  "title": "SO2 湿热试验",
+  "year": "2024",
+  "population": "n=9",
+  "method": "湿热箱质量损失",
+  "condition": "40 ℃/95% RH/SO2 50 mg/m³，720 h",
+  "outcome": "质量损失降低 35%（p<0.05）；厚度 >80 μm 后无增益",
+  "limitation": "720 h，未模拟浓度波动"
+ }
+]

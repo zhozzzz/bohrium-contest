@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "issues": [],
+ "notes": [],
+ "backlink_rate": 1.0,
+ "n_evidence": 8,
+ "n_backlinked": 8,
+ "backlink_failed": [],
+ "n_conclusions": 4,
+ "missing_citations": [],
+ "n_conflicts": 2,
+ "n_gaps": 3
+}

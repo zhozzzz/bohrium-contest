@@ -1,0 +1,37 @@
+{
+ "case_id": "synth-coating-research-001",
+ "title": "Zn-Al 涂层对船用钢腐蚀的影响：多来源证据综合（合成示例）",
+ "question": "Zn-Al 涂层能否降低船用钢的腐蚀速率？效应在哪些条件下成立？长期效果与施工成本如何？",
+ "subquestions": [
+  {
+   "text": "Zn-Al 涂层对船用钢腐蚀速率与电化学阻抗的效应方向和大小是什么？"
+  },
+  {
+   "text": "这一效应在哪些环境条件（实验室 NaCl 浸泡、SO2 湿热、海洋大气暴晒）下成立？"
+  },
+  {
+   "text": "暴露 12 个月以上的长期效果如何，涂层失效机制是什么？"
+  },
+  {
+   "text": "Zn-Al 涂层的施工成本与工艺经济性如何？"
+  }
+ ],
+ "sources": [
+  "sources/s01_immersion_2021.md",
+  "sources/s02_eis_2022.md",
+  "sources/s03_field_2023.md",
+  "sources/s04_review_2020.md",
+  "sources/s05_humid_2024.md"
+ ],
+ "output_contract": {
+  "report": "markdown",
+  "evidence_matrix": "list",
+  "search_log": "list",
+  "subquestions": "list",
+  "conclusions": "list",
+  "conflicts": "list",
+  "gaps": "list",
+  "uncertainty": "list"
+ },
+ "note": "合成示例（本地自检用），不是官方案例"
+}

@@ -1,0 +1,567 @@
+{
+ "case_id": "synth-coating-research-001",
+ "status": "success",
+ "question": "Zn-Al 涂层能否降低船用钢的腐蚀速率？效应在哪些条件下成立？长期效果与施工成本如何？",
+ "subquestions": [
+  {
+   "id": "SQ1",
+   "text": "Zn-Al 涂层对船用钢腐蚀速率与电化学阻抗的效应方向和大小是什么？",
+   "depends_on": [],
+   "why": "效应方向与大小"
+  },
+  {
+   "id": "SQ2",
+   "text": "这一效应在哪些环境条件（实验室 NaCl 浸泡、SO2 湿热、海洋大气暴晒）下成立？",
+   "depends_on": [],
+   "why": "边界条件比较（人群/样品/条件/时间）"
+  },
+  {
+   "id": "SQ3",
+   "text": "暴露 12 个月以上的长期效果如何，涂层失效机制是什么？",
+   "depends_on": [
+    "SQ1",
+    "SQ2"
+   ],
+   "why": "边界条件比较（人群/样品/条件/时间）"
+  },
+  {
+   "id": "SQ4",
+   "text": "Zn-Al 涂层的施工成本与工艺经济性如何？",
+   "depends_on": [
+    "SQ1",
+    "SQ2",
+    "SQ3"
+   ],
+   "why": "经济性/可行性（常是检索缺口的来源）"
+  }
+ ],
+ "retrieval_plan": [
+  {
+   "order": 1,
+   "subquestion_id": "SQ1",
+   "depends_on": [],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G1"
+  },
+  {
+   "order": 2,
+   "subquestion_id": "SQ2",
+   "depends_on": [],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G1"
+  },
+  {
+   "order": 3,
+   "subquestion_id": "SQ3",
+   "depends_on": [
+    "SQ1",
+    "SQ2"
+   ],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G2"
+  },
+  {
+   "order": 4,
+   "subquestion_id": "SQ4",
+   "depends_on": [
+    "SQ1",
+    "SQ2",
+    "SQ3"
+   ],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G2"
+  }
+ ],
+ "search_log": [
+  {
+   "subquestion_id": "SQ1",
+   "query_terms": [
+    "速率与",
+    "化学阻",
+    "学阻抗",
+    "腐蚀速",
+    "蚀速率",
+    "电化学",
+    "率与",
+    "用钢",
+    "学阻",
+    "蚀速",
+    "速率",
+    "阻抗",
+    "化学",
+    "电化"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s01_immersion_2021",
+     "score": 1.98
+    },
+    {
+     "source_id": "s03_field_2023",
+     "score": 0.98
+    },
+    {
+     "source_id": "s02_eis_2022",
+     "score": 0.8
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ2",
+   "query_terms": [
+    "so2",
+    "大气暴",
+    "实验室",
+    "气暴晒",
+    "nacl",
+    "洋大气",
+    "海洋大",
+    "实验",
+    "气暴",
+    "湿热",
+    "验室",
+    "大气",
+    "洋大",
+    "浸泡"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s03_field_2023",
+     "score": 1.91
+    },
+    {
+     "source_id": "s05_humid_2024",
+     "score": 1.28
+    },
+    {
+     "source_id": "s01_immersion_2021",
+     "score": 1.19
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ3",
+   "query_terms": [
+    "层失效",
+    "涂层失",
+    "个月",
+    "失效",
+    "层失",
+    "效果",
+    "机制",
+    "暴露",
+    "长期"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s04_review_2020",
+     "score": 0.94
+    },
+    {
+     "source_id": "s03_field_2023",
+     "score": 0.84
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ4",
+   "query_terms": [
+    "工成本",
+    "施工成",
+    "涂层的",
+    "工成",
+    "工艺",
+    "成本",
+    "施工",
+    "层的"
+   ],
+   "sources_scanned": 5,
+   "hits": [],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  }
+ ],
+ "sources": [
+  {
+   "source_id": "s01_immersion_2021",
+   "kind": "md",
+   "chars": 396,
+   "sha": "871cb3851b0d"
+  },
+  {
+   "source_id": "s02_eis_2022",
+   "kind": "md",
+   "chars": 282,
+   "sha": "caf9d5eda756"
+  },
+  {
+   "source_id": "s03_field_2023",
+   "kind": "md",
+   "chars": 327,
+   "sha": "fe3e85d449f3"
+  },
+  {
+   "source_id": "s04_review_2020",
+   "kind": "md",
+   "chars": 247,
+   "sha": "da35de43b93d"
+  },
+  {
+   "source_id": "s05_humid_2024",
+   "kind": "md",
+   "chars": 282,
+   "sha": "5f6fcae4b9a8"
+  }
+ ],
+ "records": [
+  {
+   "record_id": "R1",
+   "source_id": "s01_immersion_2021"
+  },
+  {
+   "record_id": "R2",
+   "source_id": "s02_eis_2022"
+  },
+  {
+   "record_id": "R3",
+   "source_id": "s03_field_2023"
+  },
+  {
+   "record_id": "R4",
+   "source_id": "s04_review_2020"
+  },
+  {
+   "record_id": "R5",
+   "source_id": "s05_humid_2024"
+  }
+ ],
+ "evidence_matrix": [
+  {
+   "evidence_id": "E1",
+   "subquestion_id": "SQ1",
+   "source_id": "s01_immersion_2021",
+   "record_id": "R1",
+   "locator": "p.1 / para 2 / §3. 结果",
+   "quote": "失重实验测得涂层使腐蚀速率降低 62%，电化学阻抗谱显示涂层试样的电荷转移电阻是裸钢的 4.8 倍。",
+   "relation": "supports",
+   "type": "fact",
+   "scope": "5% NaCl 浸泡 30 天",
+   "limits": "仅 30 天，未涉及破损与长期老化"
+  },
+  {
+   "evidence_id": "E2",
+   "subquestion_id": "SQ1",
+   "source_id": "s03_field_2023",
+   "record_id": "R3",
+   "locator": "p.1 / para 2 / §2. 结果",
+   "quote": "暴露 6 个月后涂层出现点蚀与局部起泡，12 个月时涂层破损面积达 18%，腐蚀速率与裸钢相比没有显著差异。",
+   "relation": "opposes",
+   "type": "fact",
+   "scope": "厦门海洋大气暴晒 12 个月",
+   "limits": "单一站点，12 个月"
+  },
+  {
+   "evidence_id": "E3",
+   "subquestion_id": "SQ1",
+   "source_id": "s02_eis_2022",
+   "record_id": "R2",
+   "locator": "p.1 / para 2 / §2. 结果",
+   "quote": "涂层试样的低频阻抗模值比裸钢高一个数量级，腐蚀电流密度降低约 80%。",
+   "relation": "supports",
+   "type": "fact",
+   "scope": "3.5% NaCl 浸泡 7 天",
+   "limits": "样本量小，仅 7 天"
+  },
+  {
+   "evidence_id": "E4",
+   "subquestion_id": "SQ2",
+   "source_id": "s03_field_2023",
+   "record_id": "R3",
+   "locator": "p.1 / para 1 / §热带海洋大气环境下 Zn-Al 涂层 12 个月暴露试验（合成示例文献）",
+   "quote": "摘要：在我国厦门海洋大气暴晒场进行 12 个月暴露试验，涂层试样的腐蚀速率为 0.034 mm/a，裸钢为 0.038 mm/a，二者差异无显著（p=0.42）。",
+   "relation": "opposes",
+   "type": "fact",
+   "scope": "厦门海洋大气暴晒 12 个月",
+   "limits": "单一站点，12 个月"
+  },
+  {
+   "evidence_id": "E5",
+   "subquestion_id": "SQ2",
+   "source_id": "s05_humid_2024",
+   "record_id": "R5",
+   "locator": "p.1 / para 1 / §SO2 湿热条件下 Zn-Al 涂层的腐蚀行为（合成示例文献）",
+   "quote": "摘要：在含 SO2 的湿热箱中 720 h 试验后，涂层试样的质量损失比裸钢降低 35%（p<0.05）。",
+   "relation": "supports",
+   "type": "fact",
+   "scope": "40 ℃/95% RH/SO2 50 mg/m³，720 h",
+   "limits": "720 h，未模拟浓度波动"
+  },
+  {
+   "evidence_id": "E6",
+   "subquestion_id": "SQ2",
+   "source_id": "s01_immersion_2021",
+   "record_id": "R1",
+   "locator": "p.1 / para 2 / §4. 讨论",
+   "quote": "在实验室浸泡条件下，Zn-Al 涂层主要通过屏蔽作用降低腐蚀速率。",
+   "relation": "supports",
+   "type": "inference",
+   "scope": "5% NaCl 浸泡 30 天",
+   "limits": "仅 30 天，未涉及破损与长期老化"
+  },
+  {
+   "evidence_id": "E7",
+   "subquestion_id": "SQ3",
+   "source_id": "s04_review_2020",
+   "record_id": "R4",
+   "locator": "p.1 / para 1 / §海洋环境中 Zn-Al 防护涂层的作用机制综述（合成示例文献）",
+   "quote": "摘要：综述指出 Zn-Al 涂层提供屏障保护与牺牲阳极保护两类机制，涂层失效主要源于孔隙、裂纹与破损处的局部腐蚀。",
+   "relation": "context",
+   "type": "inference",
+   "scope": "海洋环境",
+   "limits": "未定量合并"
+  },
+  {
+   "evidence_id": "E8",
+   "subquestion_id": "SQ3",
+   "source_id": "s03_field_2023",
+   "record_id": "R3",
+   "locator": "p.1 / para 2 / §2. 结果",
+   "quote": "暴露 6 个月后涂层出现点蚀与局部起泡，12 个月时涂层破损面积达 18%，腐蚀速率与裸钢相比没有显著差异。",
+   "relation": "opposes",
+   "type": "fact",
+   "scope": "厦门海洋大气暴晒 12 个月",
+   "limits": "单一站点，12 个月"
+  }
+ ],
+ "coverage": {
+  "SQ1": {
+   "s01_immersion_2021": "covered",
+   "s02_eis_2022": "covered",
+   "s03_field_2023": "covered",
+   "s04_review_2020": "no-hit",
+   "s05_humid_2024": "no-hit"
+  },
+  "SQ2": {
+   "s01_immersion_2021": "covered",
+   "s02_eis_2022": "no-hit",
+   "s03_field_2023": "covered",
+   "s04_review_2020": "no-hit",
+   "s05_humid_2024": "covered"
+  },
+  "SQ3": {
+   "s01_immersion_2021": "no-hit",
+   "s02_eis_2022": "no-hit",
+   "s03_field_2023": "covered",
+   "s04_review_2020": "covered",
+   "s05_humid_2024": "no-hit"
+  },
+  "SQ4": {
+   "s01_immersion_2021": "no-hit",
+   "s02_eis_2022": "no-hit",
+   "s03_field_2023": "no-hit",
+   "s04_review_2020": "no-hit",
+   "s05_humid_2024": "no-hit"
+  }
+ },
+ "conflicts": [
+  {
+   "subquestion_id": "SQ1",
+   "supports": [
+    "E1",
+    "E3"
+   ],
+   "opposes": [
+    "E2"
+   ],
+   "rows": [
+    {
+     "evidence_id": "E1",
+     "source_id": "s01_immersion_2021",
+     "relation": "supports",
+     "population": "船用钢试样 n=12",
+     "method": "失重实验 + EIS",
+     "condition": "5% NaCl 浸泡 30 天",
+     "year": "2021",
+     "outcome": "腐蚀速率降低 62%（p<0.01）"
+    },
+    {
+     "evidence_id": "E3",
+     "source_id": "s02_eis_2022",
+     "relation": "supports",
+     "population": "涂层钢试样 n=5",
+     "method": "EIS（三电极）",
+     "condition": "3.5% NaCl 浸泡 7 天",
+     "year": "2022",
+     "outcome": "电荷转移电阻 4.8 倍，腐蚀电流降低约 80%"
+    },
+    {
+     "evidence_id": "E2",
+     "source_id": "s03_field_2023",
+     "relation": "opposes",
+     "population": "每组 6 个平行样",
+     "method": "现场暴晒称重",
+     "condition": "厦门海洋大气暴晒 12 个月",
+     "year": "2023",
+     "outcome": "腐蚀速率差异无显著（p=0.42）"
+    }
+   ],
+   "explanation": "样本/人群 不同（每组 6 个平行样 vs 涂层钢试样 n=5 vs 船用钢试样 n=12）；方法 不同（EIS（三电极） vs 失重实验 + EIS vs 现场暴晒称重）；条件 不同（3.5% NaCl 浸泡 7 天 vs 5% NaCl 浸泡 30 天 vs 厦门海洋大气暴晒 12 个月）。各自成立边界：s01_immersion_2021 在 5% NaCl 浸泡 30 天 下成立；s02_eis_2022 在 3.5% NaCl 浸泡 7 天 下成立；s03_field_2023 在 厦门海洋大气暴晒 12 个月 下成立"
+  },
+  {
+   "subquestion_id": "SQ2",
+   "supports": [
+    "E5",
+    "E6"
+   ],
+   "opposes": [
+    "E4"
+   ],
+   "rows": [
+    {
+     "evidence_id": "E5",
+     "source_id": "s05_humid_2024",
+     "relation": "supports",
+     "population": "n=9",
+     "method": "湿热箱质量损失",
+     "condition": "40 ℃/95% RH/SO2 50 mg/m³，720 h",
+     "year": "2024",
+     "outcome": "质量损失降低 35%（p<0.05）；厚度 >80 μm 后无增益"
+    },
+    {
+     "evidence_id": "E6",
+     "source_id": "s01_immersion_2021",
+     "relation": "supports",
+     "population": "船用钢试样 n=12",
+     "method": "失重实验 + EIS",
+     "condition": "5% NaCl 浸泡 30 天",
+     "year": "2021",
+     "outcome": "腐蚀速率降低 62%（p<0.01）"
+    },
+    {
+     "evidence_id": "E4",
+     "source_id": "s03_field_2023",
+     "relation": "opposes",
+     "population": "每组 6 个平行样",
+     "method": "现场暴晒称重",
+     "condition": "厦门海洋大气暴晒 12 个月",
+     "year": "2023",
+     "outcome": "腐蚀速率差异无显著（p=0.42）"
+    }
+   ],
+   "explanation": "样本/人群 不同（n=9 vs 每组 6 个平行样 vs 船用钢试样 n=12）；方法 不同（失重实验 + EIS vs 湿热箱质量损失 vs 现场暴晒称重）；条件 不同（40 ℃/95% RH/SO2 50 mg/m³，720 h vs 5% NaCl 浸泡 30 天 vs 厦门海洋大气暴晒 12 个月）。各自成立边界：s05_humid_2024 在 40 ℃/95% RH/SO2 50 mg/m³，720 h 下成立；s01_immersion_2021 在 5% NaCl 浸泡 30 天 下成立；s03_field_2023 在 厦门海洋大气暴晒 12 个月 下成立"
+  }
+ ],
+ "gaps": [
+  {
+   "subquestion_id": "SQ1",
+   "type": "冲突未决",
+   "detail": "支持 ['E1', 'E3'] 与反对 ['E2'] 并存；材料未提供统一口径（见 §5 比较表）"
+  },
+  {
+   "subquestion_id": "SQ2",
+   "type": "冲突未决",
+   "detail": "支持 ['E5', 'E6'] 与反对 ['E4'] 并存；材料未提供统一口径（见 §5 比较表）"
+  },
+  {
+   "subquestion_id": "SQ4",
+   "type": "检索缺口",
+   "detail": "在 5 个来源中无命中（检索词：zn-al、涂层、层的、的施、施工、工成、成本、本与）；该子问题没有可回链证据，不能下结论"
+  }
+ ],
+ "conclusions": [
+  {
+   "subquestion_id": "SQ1",
+   "text": "Zn-Al 涂层对船用钢腐蚀速率与电化学阻抗的效应方向和大小是什么？（证据 3 条，其中 fact 3 / inference 0）最强证据：s01_immersion_2021 p.1 / para 2 / §3. 结果「失重实验测得涂层使腐蚀速率降低 62%，电化学阻抗谱显示涂层试样的电荷转移电阻是裸钢的 4.8 倍。」[supports/fact]。判定：证据方向不一致（有冲突，见 §5 冲突比较），不能只取一方。",
+   "evidence_ids": [
+    "E1",
+    "E2",
+    "E3"
+   ],
+   "strength": "conflicting"
+  },
+  {
+   "subquestion_id": "SQ2",
+   "text": "这一效应在哪些环境条件（实验室 NaCl 浸泡、SO2 湿热、海洋大气暴晒）下成立？（证据 3 条，其中 fact 2 / inference 1）最强证据：s03_field_2023 p.1 / para 1 / §热带海洋大气环境下 Zn-Al 涂层 12 个月暴露试验（合成示例文献）「摘要：在我国厦门海洋大气暴晒场进行 12 个月暴露试验，涂层试样的腐蚀速率为 0.034 mm/a，裸钢为 0.038 mm/a，二者差异无显著（p=0.42）。」[opposes/fact]。判定：证据方向不一致（有冲突，见 §5 冲突比较），不能只取一方。",
+   "evidence_ids": [
+    "E4",
+    "E6",
+    "E5"
+   ],
+   "strength": "conflicting"
+  },
+  {
+   "subquestion_id": "SQ3",
+   "text": "暴露 12 个月以上的长期效果如何，涂层失效机制是什么？（证据 2 条，其中 fact 1 / inference 1）最强证据：s04_review_2020 p.1 / para 1 / §海洋环境中 Zn-Al 防护涂层的作用机制综述（合成示例文献）「摘要：综述指出 Zn-Al 涂层提供屏障保护与牺牲阳极保护两类机制，涂层失效主要源于孔隙、裂纹与破损处的局部腐蚀。」[context/inference]。判定：给定来源中的相关语句未出现支持方向（反面/无效应表述与背景句）。",
+   "evidence_ids": [
+    "E7",
+    "E8"
+   ],
+   "strength": "consistent-negative"
+  },
+  {
+   "subquestion_id": "SQ4",
+   "text": "无证据（检索缺口）：给定来源中没有可回链到该子问题的语句，不能回答。",
+   "evidence_ids": [],
+   "strength": "none"
+  }
+ ],
+ "summary": [
+  "5 个来源 / 5 条记录；4 个子问题；证据 8 条；冲突 2 组；缺口 3 项",
+  "SQ1：conflicting（证据 E1, E2, E3）",
+  "SQ2：conflicting（证据 E4, E6, E5）",
+  "SQ3：consistent-negative（证据 E7, E8）",
+  "SQ4：none（证据 无）"
+ ],
+ "artifacts": {
+  "evidence_matrix": "/app/output\\evidence_matrix.csv",
+  "search_log": "/app/output\\search_log.json",
+  "coverage_matrix": "/app/output\\coverage_matrix.csv",
+  "report": "/app/output\\report.md",
+  "result_json": "/app/output\\result.json"
+ },
+ "uncertainty": [
+  "检索是词面匹配（拉丁词 + 中文 2–3 字切片），不是语义检索；同义表述、缩写、跨段论证可能漏检 —— 覆盖矩阵的 no-hit 只表示“这些检索词在给定来源中无命中”。",
+  "relation（supports/opposes/context）由极性词表启发式判定，type（fact/inference）按是否含数字/统计表述判定，均可能误判，需按引文人工复核。",
+  "不做外部联网检索：只用给定 5 个来源，不补充材料之外的文献或数字（题面要求不抓来路不明文献、不补造引用）。",
+  "覆盖仅限给定来源，不声称全局完整性或新颖性；研究空白由检索缺口推出，不代表领域内真实的空白分布。"
+ ],
+ "change_log": [
+  {
+   "step": "load",
+   "what": "case.json：C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\agent-f8fb8bda\\work\\case_synth\\case.json"
+  },
+  {
+   "step": "sources",
+   "what": "读入 5 个来源（1534 字符）、5 条记录；失败 0 个"
+  },
+  {
+   "step": "decompose",
+   "what": "拆出 4 个子问题（含依赖）；检索计划 4 步"
+  },
+  {
+   "step": "retrieve",
+   "what": "证据 8 条；冲突 2 组；缺口 3 项"
+  },
+  {
+   "step": "write",
+   "what": "写出 report.md / evidence_matrix.csv / search_log.json / coverage_matrix.csv / result.json"
+  }
+ ],
+ "report": [
+  "report.md",
+  "/app/output\\report.md"
+ ]
+}

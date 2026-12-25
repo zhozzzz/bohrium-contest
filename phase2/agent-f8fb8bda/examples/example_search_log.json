@@ -1,0 +1,176 @@
+{
+ "note": "示例：完整 search_log.json 由 run_research.py 写出；此处只保留前 2 条子问题日志以控制体积",
+ "subquestions": [
+  {
+   "id": "SQ1",
+   "text": "Zn-Al 涂层对船用钢腐蚀速率与电化学阻抗的效应方向和大小是什么？",
+   "depends_on": [],
+   "why": "效应方向与大小"
+  },
+  {
+   "id": "SQ2",
+   "text": "这一效应在哪些环境条件（实验室 NaCl 浸泡、SO2 湿热、海洋大气暴晒）下成立？",
+   "depends_on": [],
+   "why": "边界条件比较（人群/样品/条件/时间）"
+  },
+  {
+   "id": "SQ3",
+   "text": "暴露 12 个月以上的长期效果如何，涂层失效机制是什么？",
+   "depends_on": [
+    "SQ1",
+    "SQ2"
+   ],
+   "why": "边界条件比较（人群/样品/条件/时间）"
+  },
+  {
+   "id": "SQ4",
+   "text": "Zn-Al 涂层的施工成本与工艺经济性如何？",
+   "depends_on": [
+    "SQ1",
+    "SQ2",
+    "SQ3"
+   ],
+   "why": "经济性/可行性（常是检索缺口的来源）"
+  }
+ ],
+ "retrieval_plan": [
+  {
+   "order": 1,
+   "subquestion_id": "SQ1",
+   "depends_on": [],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G1"
+  },
+  {
+   "order": 2,
+   "subquestion_id": "SQ2",
+   "depends_on": [],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G1"
+  },
+  {
+   "order": 3,
+   "subquestion_id": "SQ3",
+   "depends_on": [
+    "SQ1",
+    "SQ2"
+   ],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G2"
+  },
+  {
+   "order": 4,
+   "subquestion_id": "SQ4",
+   "depends_on": [
+    "SQ1",
+    "SQ2",
+    "SQ3"
+   ],
+   "action": "在 5 个来源中按检索词扫描全文，取 score ≥ 0.25×最高分的前 3 个来源、每来源最匹配 1 句",
+   "parallel_group": "G2"
+  }
+ ],
+ "log": [
+  {
+   "subquestion_id": "SQ1",
+   "query_terms": [
+    "速率与",
+    "化学阻",
+    "学阻抗",
+    "腐蚀速",
+    "蚀速率",
+    "电化学",
+    "率与",
+    "用钢",
+    "学阻",
+    "蚀速",
+    "速率",
+    "阻抗",
+    "化学",
+    "电化"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s01_immersion_2021",
+     "score": 1.98
+    },
+    {
+     "source_id": "s03_field_2023",
+     "score": 0.98
+    },
+    {
+     "source_id": "s02_eis_2022",
+     "score": 0.8
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ2",
+   "query_terms": [
+    "so2",
+    "大气暴",
+    "实验室",
+    "气暴晒",
+    "nacl",
+    "洋大气",
+    "海洋大",
+    "实验",
+    "气暴",
+    "湿热",
+    "验室",
+    "大气",
+    "洋大",
+    "浸泡"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s03_field_2023",
+     "score": 1.91
+    },
+    {
+     "source_id": "s05_humid_2024",
+     "score": 1.28
+    },
+    {
+     "source_id": "s01_immersion_2021",
+     "score": 1.19
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  }
+ ],
+ "sources": [
+  {
+   "source_id": "s01_immersion_2021",
+   "chars": 396,
+   "sha": "871cb3851b0d"
+  },
+  {
+   "source_id": "s02_eis_2022",
+   "chars": 282,
+   "sha": "caf9d5eda756"
+  },
+  {
+   "source_id": "s03_field_2023",
+   "chars": 327,
+   "sha": "fe3e85d449f3"
+  },
+  {
+   "source_id": "s04_review_2020",
+   "chars": 247,
+   "sha": "da35de43b93d"
+  },
+  {
+   "source_id": "s05_humid_2024",
+   "chars": 282,
+   "sha": "5f6fcae4b9a8"
+  }
+ ]
+}
