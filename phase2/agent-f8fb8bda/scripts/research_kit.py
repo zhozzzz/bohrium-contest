@@ -130,20 +130,50 @@ def count_terms(text, terms, weight_long=1.0):
     return s
 
 
+def _seg_text(raw):
+    """句片段清洗：接回行尾连字符断词（corro-\nsion → corrosion）、段内换行 → 空格。"""
+    s = re.sub(r"-[ \t]*\n(?=[a-z])", "", raw)
+    s = re.sub(r"\s*\n\s*", " ", s)
+    return s.strip()
+
+
+HEAD_RE = re.compile(r"^(#{1,4}\s|\d+(\.\d+)*[、.)\s]\s*\S|§\s*\d|Section\s+\d|第[一二三四五六七八九十\d]+[章节]|[A-Z][A-Z0-9 \-]{4,}$|图\s*\d|表\s*\d|Fig(ure)?\.?\s*\d|Table\s*\d)")
+BULLET_RE = re.compile(r"^[-*•·]\s|^\|")
+
+
 def sentences(text):
-    """按句切，返回 [(start, end, sentence)]。"""
-    out = []
-    start = 0
+    """按句切，返回 [(start, end, sentence)]。
+
+    v2：先按 [。！？!?；;\n] 切，再把被行包裹切断的片段并回上一片段（PDF 抽取的行内换行不再截断句子、
+    不会让极性词/句尾标点丢失）；并回条件：上一片段不以 [。！？!?；;:：] 结尾、长度 ≥6、
+    上一片段与当前片段都不是标题/编号/图表题注行（HEAD_RE），也都不是项目符号或表格行（BULLET_RE，
+    列表/表格项不跨项合并）；返回的 (start, end) 仍指向原文偏移，句子文本只做显示清洗（连字符接回、换行→空格）。
+    """
+    spans, start = [], 0
     for m in re.finditer(r"[。！？!?；;\n]", text):
-        e = m.end()
-        seg = text[start:e].strip()
-        if len(seg) >= 8:
-            out.append((start, e, seg))
-        start = e
+        spans.append((start, m.end()))
+        start = m.end()
     if start < len(text):
-        seg = text[start:].strip()
+        spans.append((start, len(text)))
+    kept = []
+    for (s, e) in spans:
+        raw = text[s:e]
+        if not raw.strip():
+            continue
+        if kept:
+            ps, pe = kept[-1]
+            pcur, ccur = _seg_text(text[ps:pe]), _seg_text(raw)
+            p_end_ok = bool(re.search(r"[。！？!?；;:：]\s*$", pcur))
+            if ((not p_end_ok) and len(pcur) >= 6 and (not HEAD_RE.match(pcur)) and (not HEAD_RE.match(ccur))
+                    and (not BULLET_RE.match(pcur)) and (not BULLET_RE.match(ccur))):
+                kept[-1] = (ps, e)
+                continue
+        kept.append((s, e))
+    out = []
+    for (s, e) in kept:
+        seg = _seg_text(text[s:e])
         if len(seg) >= 8:
-            out.append((start, len(text), seg))
+            out.append((s, e, seg))
     return out
 
 

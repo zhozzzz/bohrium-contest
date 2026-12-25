@@ -33,7 +33,7 @@ python scripts/check_evidence.py --out /app/output --input /input   # 回链率 
 |---|---|---|
 | 1 读题 | 读 `case.json` / `task.md`：研究问题、`subquestions`、约束、`output_contract`、点名来源、`queries` | `run_log`/`change_log`、骨架 `result.json` |
 | 2 拆解 | 显式子问题优先（`case.subquestions/questions`）；没有就把问句按 `；/？/与/以及/分别` 拆；仍只有一句时给 4 个带原句前缀的模板 facet（对象机制 / 效应方向与大小 / 边界条件 / 局限冲突）。每个子问题写 `depends_on`（SQ3 依赖 SQ1–SQ2，SQ4 依赖前三）与 facet 标签 | `subquestions`、`retrieval_plan` |
-| 3 检索 | 词面检索：拉丁词（≥3，去停用词）+ 中文 2–3 字切片；按来源稀有度 IDF 加权、按文档长度归一化；取 score ≥ 0.25×最高分的前 `topk` 个来源；每来源逐子问题取匹配最强的一句（跳过标题行与“未评估成本”类否定句）。每次检索记：检索词、扫描来源数、命中与分数、去重、停止条件 | `search_log.json`、`coverage`（子问题×来源：covered/no-hit） |
+| 3 检索 | 词面检索：拉丁词（≥3，去停用词）+ 中文 2–3 字切片；按来源稀有度 IDF 加权、按文档长度归一化；取 score ≥ 0.25×最高分的前 `topk` 个来源；每来源逐子问题取匹配最强的一句（跨行包裹自动并句——行尾连字符断词接回；列表/表格/标题行不跨项合并；跳过标题行与“未评估成本”类否定句）。每次检索记：检索词、扫描来源数、命中与分数、去重、停止条件 | `search_log.json`、`coverage`（子问题×来源：covered/no-hit） |
 | 4 证据矩阵 | 引文=原文逐字切片（≤320 字）；`locator`=页 / 段 / 最近小节；`relation` 用 NO_EFFECT / EFFECT 词表；`type` 看数字统计标记；`scope`/`limits` 取记录字段或“原文未写明” | `evidence_matrix.csv`、`result.json.evidence_matrix` |
 | 5 综合 | 冲突组（同子问题同时有 supports 与 opposes）→ 比较表 + 边界说明；缺口 → `gaps`；每子问题一条结论（强度 `consistent`/`consistent-negative`/`conflicting`/`context-only`/`none`）+ 证据 id 列表；报告 10 节 | `report.md`、`result.json` |
 

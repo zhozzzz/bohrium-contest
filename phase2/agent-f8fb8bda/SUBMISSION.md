@@ -50,6 +50,17 @@
 
 **边界测试（6 个本地用例，全部 exit 0）**：无来源（只有 case.json）→ `partial` + CHECK PARTIAL；PDF（matplotlib 生成）+txt 混合来源 → success，4 条证据全回链；`records.csv`（替代 json）→ success；无 `case.json`（只有 sources/）→ success（用来源首行标题当问题并在 `uncertainty` 写明）；HTML 来源 → success；坏 `case.json` → success。
 
+**句切分 v2 噪声压力测试（本地合成来源 + 冻结包/改后包各跑一遍，非官方评测，无任何官方分数）**：
+
+| 噪声（同一批合成来源） | 冻结版：证据/冲突/缺口；支持/反对/背景 | v2：证据/冲突/缺口；支持/反对/背景 |
+|---|---|---|
+| 无（原始） | 8/2/3；4/3/1 | 8/2/3；4/3/1（与冻结版一致） |
+| 换行 + 行尾连字符断词 | 9/**0/1**；1/0/8 | **9/2/3；4/3/2** |
+| NBSP + 全角标点 | 8/2/3；4/3/1 | 8/2/3；4/3/1 |
+| 连字 ﬁ/ﬂ + µ | 8/2/3；4/3/1 | 8/2/3；4/3/1 |
+
+四组 `check_evidence.py` 均 PASS、回链率 100%（8/8 或 9/9）。旧 `sentences()` 在单个换行处切句，PDF 行包裹把句子截半，极性词表失配、`opposes` 消失、冲突组 2→0、缺口 3→1，而 `check_evidence` 只核引文回链仍 PASS；v2 把被行包裹切断的片段并回上一句（接回行尾连字符断词、段内换行→空格），列表/表格/标题行不跨项合并——同一测试里 `-`/`*`/`•` bullet 与 `|` 表格行各切成独立句子、英文与中文行包裹正文各并回 1 句。测试数据与脚本在 `diag` 内（本地合成，未进提交包），不声称任何官方增益数字。
+
 **结构对照**：`evidence_matrix.csv`、`coverage_matrix.csv`、`search_log.json` 与 `result.json` 字段同源（同一 `run_research.py` 写出）；`examples/example_result.json` 的产物路径已改写为 `/app/output/...` 示意。
 
 **局限（写进报告与 `uncertainty`）**：检索是词面匹配不是语义检索，同义/缩写/跨段论证会漏检；`relation`/`type` 是词表启发式；页码依赖 PDF 分页符或 “Page N” 标记；不做 meta 分析；没有官方对照实验数据，**不报任何官方基准分**。
