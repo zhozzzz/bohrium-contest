@@ -38,7 +38,7 @@ digitize.py <image> <meta.json> <outdir> [--tol 75] [--samples 60] [--cases extr
 | `x.mode` | `full`（刻度数相等）/ `subset`（连续子集）/ `proportion`（框边比例）/ `frame_edge`（退回：框边=首尾刻度） |
 | `x.direction` | `out`（刻度朝外）/ `in`（朝内）/ `frame` |
 | `x.pix / x.vals` | 配对用的像素位置与刻度值 |
-| `x.limits / y.limits` | 标定出的框边数值（写成 meta_norm 的同名字段，SVG 显示域用它） |
+| `x.limits / y.limits` | 标定出的框边数值（写在 meta_norm 里供核对；SVG 显示域默认取刻度区间，数据超出时才扩） |
 | `x.invert / y.invert` | 该轴方向与常规相反时为 true（SVG 相应翻转） |
 | `frame` | 坐标框 left/right/top/bottom；`image_size` |
 

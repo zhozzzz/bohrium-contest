@@ -173,6 +173,8 @@ def normalize(obj, warn=None):
                     t = parse_ticks(v)
                     if len(t) >= 2:
                         out[axis]["ticks"] = t
+                        if isinstance(v, list) and v and all(isinstance(z, str) for z in v):
+                            out[axis]["tick_tokens"] = [z.strip() for z in v]
                         break
         # 二次机会：ticks 在 axis 子字典里（key 无 x/y 前缀，但路径含 /x 或 /y）
         if not out[axis]["ticks"]:
@@ -181,6 +183,8 @@ def normalize(obj, warn=None):
                     t = parse_ticks(v)
                     if len(t) >= 2:
                         out[axis]["ticks"] = t
+                        if isinstance(v, list) and v and all(isinstance(z, str) for z in v):
+                            out[axis]["tick_tokens"] = [z.strip() for z in v]
                         break
 
     # ---- 系列
@@ -701,6 +705,15 @@ def _run(args):
     else:
         meta_norm = normalize(meta_raw, un)
         log.append("meta normalized from meta.json only")
+    try:
+        _txt = open(args.meta, encoding="utf-8-sig").read()
+        _mn = normalize(json.loads(_txt, parse_float=str, parse_int=str))
+        for _ax in ("x", "y"):
+            _tk = _mn[_ax].get("tick_tokens")
+            if _tk and len(_tk) == len(meta_norm[_ax]["ticks"]):
+                meta_norm[_ax]["tick_tokens"] = _tk
+    except Exception:  # noqa: BLE001
+        pass
     json.dump(meta_norm, open(os.path.join(outdir, "meta_norm.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     if not meta_norm["series"]:
@@ -1093,12 +1106,12 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
 
     # 显示范围：刻度范围外再留 4% 边（与原图 autoscale 类似），数据超出刻度范围时扩展到能装下（最多再扩 35%）
     def _bounds(tlo, thi, vals, log):
+        # 默认显示域 = 刻度区间（与原图布局一致）；只有数据超出刻度范围时才扩（最多 35%），保证不被裁边
+        lo, hi = tlo, thi
         span = thi - tlo if thi > tlo else 1.0
-        pad = 0.04 * span
-        lo = min(tlo - pad, (min(vals) - 0.01 * span) if vals else tlo - pad)
-        hi = max(thi + pad, (max(vals) + 0.01 * span) if vals else thi + pad)
-        lo = max(lo, tlo - 0.35 * span)
-        hi = min(hi, thi + 0.35 * span)
+        if vals:
+            lo = max(tlo - 0.35 * span, min(lo, min(vals) - 0.02 * span))
+            hi = min(thi + 0.35 * span, max(hi, max(vals) + 0.02 * span))
         return lo, hi
 
     def _tv(v, sc):
@@ -1108,12 +1121,6 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
     dy = [_tv(p[1], ysc) for pts in data.values() for p in pts if not (ysc == "log" and p[1] <= 0)]
     xlo, xhi = _bounds(_tv(xmin, xsc), _tv(xmax, xsc), dx, xsc == "log")
     ylo, yhi = _bounds(_tv(ymin, ysc), _tv(ymax, ysc), dy, ysc == "log")
-    lx = meta["x"].get("limits")
-    ly = meta["y"].get("limits")
-    if lx and len(lx) == 2 and lx[0] != lx[1] and not (xsc == "log" and min(lx) <= 0):
-        xlo, xhi = _tv(min(lx), xsc), _tv(max(lx), xsc)
-    if ly and len(ly) == 2 and ly[0] != ly[1] and not (ysc == "log" and min(ly) <= 0):
-        ylo, yhi = _tv(min(ly), ysc), _tv(max(ly), ysc)
     xspan = (xhi - xlo) if xhi > xlo else 1.0
     yspan = (yhi - ylo) if yhi > ylo else 1.0
 
@@ -1140,8 +1147,17 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
     o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT + ph, ML + pw, MT + ph))
     o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT, ML, MT + ph))
     # x 刻度
-    fx = axis_fmt(xt)
-    fy = axis_fmt(yt)
+    def _tokmap(tokens):
+        m = {}
+        for tok in tokens or []:
+            v = parse_ticks([tok])
+            if v:
+                m[round(v[0], 9)] = tok
+        return m
+
+    xtm, ytm = _tokmap(meta["x"].get("tick_tokens")), _tokmap(meta["y"].get("tick_tokens"))
+    fx = lambda v: xtm.get(round(float(v), 9), fmt_tick(v))
+    fy = lambda v: ytm.get(round(float(v), 9), fmt_tick(v))
     o.append('  <g id="xticks" data-axis="x">')
     for t in xt:
         px = X(t)
