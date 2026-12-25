@@ -301,12 +301,12 @@ def find_frame(dark):
     rows = []
     for r in range(H):
         span, s, e = longest_run(dark[r], gap=2)
-        if span >= 0.45 * W:
+        if span >= 0.35 * W:
             rows.append((r, span))
     cols = []
     for c in range(W):
         span, s, e = longest_run(dark[:, c], gap=2)
-        if span >= 0.45 * H:
+        if span >= 0.35 * H:
             cols.append((c, span))
     # 相邻行/列合并成一条线（取 span 最大的那行）
     def merge(items, min_gap=2):
@@ -436,10 +436,11 @@ def calibrate(det, ticks, scale, axis, frame=None):
             for order in ("asc", "desc"):
                 p = list(pos) if order == "asc" else list(pos)[::-1]
                 fit = mkfit(p, ticks)
-                if fit and _sign_ok(fit, axis):
+                if fit:
                     tol = (0.02 * (max(ticks) - min(ticks))) if scale == "linear" else 0.02
+                    pen = 0.0 if _sign_ok(fit, axis) else 5.0      # 方向不符只重罚，不直接排除（容忍反向坐标轴）
                     cands.append(dict(fit, direction=direction, mode="full", pix=p, vals=list(ticks),
-                                      penalty=0.0, rel=fit["resid"] / max(tol, 1e-12), order=order))
+                                      penalty=pen, rel=fit["resid"] / max(tol, 1e-12), order=order))
         elif len(pos) < len(ticks):
             n = len(pos)
             for order in ("asc", "desc"):
@@ -450,12 +451,12 @@ def calibrate(det, ticks, scale, axis, frame=None):
                         continue
                     tol = (0.02 * (max(v) - min(v))) if scale == "linear" else 0.02
                     fit = mkfit(p, v)
-                    if not (fit and _sign_ok(fit, axis)):
+                    if not fit:
                         continue
                     rel = fit["resid"] / max(tol, 1e-12)
                     if rel > 1.5:
                         continue
-                    pen = 0.0
+                    pen = 0.0 if _sign_ok(fit, axis) else 5.0
                     if frame is not None:
                         lo_edge = frame["left"] if axis == "x" else frame["bottom"]
                         hi_edge = frame["right"] if axis == "x" else frame["top"]
@@ -494,54 +495,98 @@ def classify_pixels(arr, colors, tol=75.0):
     return masks, dmin
 
 
+def _components(mask):
+    """8 邻域连通域（纯 numpy+python 栈，不依赖 scipy）。"""
+    H, W = mask.shape
+    lab = np.zeros((H, W), np.int32)
+    comps = []
+    ys_all, xs_all = np.nonzero(mask)
+    cur = 0
+    for y0, x0 in zip(ys_all.tolist(), xs_all.tolist()):
+        if lab[y0, x0]:
+            continue
+        cur += 1
+        lab[y0, x0] = cur
+        stack = [(y0, x0)]
+        pts = []
+        while stack:
+            y, x = stack.pop()
+            pts.append((y, x))
+            for dy in (-1, 0, 1):
+                yy = y + dy
+                if yy < 0 or yy >= H:
+                    continue
+                for dx in (-1, 0, 1):
+                    xx = x + dx
+                    if 0 <= xx < W and mask[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = cur
+                        stack.append((yy, xx))
+        comps.append(np.array(pts, np.int32))
+    return comps
+
+
+def _col_med(a):
+    d = {}
+    for y, x in a:
+        d.setdefault(int(x), []).append(int(y))
+    return {x: float(np.median(v)) for x, v in d.items()}
+
+
 def trace_line(mask, fr, gap_cols=None, cluster_gap=3):
-    """多轨迹跟踪：逐列簇中心 → 预测（线性外推）续接，最终取 x 跨度最长的一条。
-    这样图例线段/短碎片各自成短轨迹，不会抢走起点；被图例挡住的小段可以跨过去。"""
+    """折线：同色连通域 → 取 x 跨度最大的段作种子 → 按"x 相邻 + 接缝 y 相容"把其它段接上
+    （被图例/网格切断的段可续；图例线段、色块等 y 不相容的段被排除）。"""
     top, bottom, left, right = fr["top"], fr["bottom"], fr["left"], fr["right"]
-    inner = mask[top + 2:bottom - 1, :]
+    inner = np.zeros(mask.shape, dtype=bool)
+    inner[top + 2:bottom - 1, left + 1:right] = mask[top + 2:bottom - 1, left + 1:right]
+    comps = _components(inner)
+    if not comps:
+        return []
     hplot = max(1, bottom - top)
     wplot = max(1, right - left)
-    max_jump = max(4.0, 0.035 * hplot)
     if gap_cols is None:
-        gap_cols = max(4, int(0.12 * wplot))
-    tracks = []  # {"pts": [(x,y)], "last_x":, "y":}
-    for x in range(left + 2, right - 1):
-        ys = np.flatnonzero(inner[:, x]) + top + 2
-        if ys.size == 0:
-            continue
-        used = set()
-        for cy in clusters(ys, cluster_gap):
-            best = None
-            for ti, t in enumerate(tracks):
-                if ti in used:
-                    continue
-                dx = x - t["last_x"]
-                if dx > gap_cols:
-                    continue
-                pred = t["y"]
-                if len(t["pts"]) >= 2:
-                    (x1, y1), (x2, y2) = t["pts"][-2], t["pts"][-1]
-                    if x2 > x1:
-                        pred = y2 + (y2 - y1) / float(x2 - x1) * dx
-                j = abs(cy - pred)
-                if j <= max_jump * min(4.0, 1.0 + dx * 0.02):
-                    if best is None or j < best[0]:
-                        best = (j, ti)
-            if best is None:
-                tracks.append({"pts": [(x, cy)], "last_x": x, "y": cy})
-                used.add(len(tracks) - 1)
-            else:
-                ti = best[1]
-                tracks[ti]["pts"].append((x, cy))
-                tracks[ti]["last_x"] = x
-                tracks[ti]["y"] = cy
-                used.add(ti)
-    if not tracks:
-        return []
-    tracks.sort(key=lambda t: (-(t["pts"][-1][0] - t["pts"][0][0]), -len(t["pts"])))
-    best = tracks[0]["pts"]
-    # 如果最长轨迹没有覆盖到全宽，且被图例挡断，尝试把另一条"同色、在右边接得上"的轨迹并进来
-    return best
+        gap_cols = max(8, int(0.30 * wplot))   # 图例压在绘图区里时曲线整段被挡（实测 15~25% 框宽）
+    items = []
+    for a in comps:
+        xs = a[:, 1]
+        items.append({"x0": int(xs.min()), "x1": int(xs.max()), "n": int(len(xs)), "med": _col_med(a)})
+    items.sort(key=lambda c: (-(c["x1"] - c["x0"]), -c["n"]))
+
+    def _tiny_flat(c):
+        xs = list(c["med"].keys())
+        ys = list(c["med"].values())
+        return (max(xs) - min(xs) < 0.08 * wplot) and (max(ys) - min(ys) < 0.02 * hplot)
+
+    big = [c for c in items if not _tiny_flat(c)]
+    if big:
+        items = big                      # 滤掉图例里的小色段（短而平），除非全部都是这种
+    track = dict(items[0]["med"])
+    rest = items[1:]
+    tol = 0.10 * hplot
+    changed = True
+    while changed:
+        changed = False
+        tx0, tx1 = min(track), max(track)
+        for c in list(rest):
+            if c["x0"] > tx1 + gap_cols or c["x1"] < tx0 - gap_cols:
+                continue
+            if c["x1"] < tx0:                       # 在左边
+                side = [y for x, y in c["med"].items() if x >= c["x1"] - 3]
+                edge = [track[x] for x in sorted(track)[:4]]
+            elif c["x0"] > tx1:                     # 在右边
+                side = [y for x, y in c["med"].items() if x <= c["x0"] + 3]
+                edge = [track[x] for x in sorted(track)[-4:]]
+            else:                                   # 有重叠
+                side = [c["med"][x] for x in c["med"] if x in track]
+                edge = [track[x] for x in c["med"] if x in track]
+            if not side or not edge:
+                continue
+            if abs(float(np.median(side)) - float(np.median(edge))) > tol:
+                continue
+            for x, y in c["med"].items():
+                track[x] = 0.5 * (track[x] + y) if x in track else y
+            rest.remove(c)
+            changed = True
+    return sorted((x, y) for x, y in track.items())
 
 
 def extract_bars(mask, fr, min_h=2, cluster_gap=1):
@@ -564,7 +609,15 @@ def extract_bars(mask, fr, min_h=2, cluster_gap=1):
             s = y
             p = y
         runs.append((s, p))
-        lo, hi = max(runs, key=lambda r: r[1])
+        # 柱子被曲线/标记点横穿时，同列会有上下两段；间隔 ≤ 2% 框高就并回去（图例色块与柱顶隔着大片空白，不会被并）
+        mg = max(3, int(0.02 * (bottom - top)))
+        merged = [list(runs[0])]
+        for r in runs[1:]:
+            if r[0] - merged[-1][1] <= mg:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(list(r))
+        lo, hi = max(merged, key=lambda r: r[1])
         if hi - lo + 1 >= min_h:
             cols.append((x, int(lo), int(hi)))
     if not cols:
@@ -708,6 +761,13 @@ def _run(args):
         un.append("y 标定最大残差 %.3f，检查刻度配对" % fity["resid"])
     log.append("calib x: mode=%s dir=%s n=%d resid=%s | y: mode=%s dir=%s n=%d resid=%s"
                % (fitx["mode"], fitx["direction"], fitx["n"], fitx["resid"], fity["mode"], fity["direction"], fity["n"], fity["resid"]))
+    try:
+        meta_norm["x"]["limits"] = [calib_apply(fitx, fr["left"]), calib_apply(fitx, fr["right"])]
+        meta_norm["y"]["limits"] = [calib_apply(fity, fr["bottom"]), calib_apply(fity, fr["top"])]
+    except Exception:  # noqa: BLE001
+        pass
+    meta_norm["x"]["invert"] = bool(fitx.get("a") is not None and fitx["a"] < 0)
+    meta_norm["y"]["invert"] = bool(fity.get("a") is not None and fity["a"] > 0)
     calib = {"x": fitx, "y": fity, "frame": fr, "image_size": [W, H]}
     json.dump(calib, open(os.path.join(outdir, "calibration.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
@@ -989,11 +1049,29 @@ def esc(s):
 
 
 def fmt_tick(v):
+    """刻度文字：整数原样（0、100、100000），小数去尾零（2.5、0.1、0.05），很小/很大用科学计数。"""
+    v = float(v)
+    if abs(v - round(v)) < 1e-9 and abs(v) < 1e7:
+        return "%d" % int(round(v))
     a = abs(v)
-    if a != 0 and (a >= 1e5 or a < 1e-3):
-        return ("%.3g" % v).replace("e-0", "e-").replace("e+0", "e+")
-    s = ("%.6f" % v).rstrip("0").rstrip(".")
-    return s if s not in ("-0", "") else "0"
+    if 1e-4 <= a < 1e7:
+        s = ("%.6f" % v).rstrip("0").rstrip(".")
+        return "0" if s in ("-0", "") else s
+    m, e = ("%.3e" % v).split("e")
+    m = m.rstrip("0").rstrip(".")
+    return "%se%s%d" % (m, "-" if int(e) < 0 else "", abs(int(e)))
+
+
+def axis_fmt(ticks):
+    """同一轴的所有刻度用同样的小数位（2.5/3/3.5/4 → 2.5/3.0/3.5/4.0），与常见作图软件一致；整数刻度原样。"""
+    dec = 0
+    for t in ticks:
+        s = ("%.6f" % float(t)).rstrip("0").rstrip(".")
+        if "." in s:
+            dec = max(dec, len(s.split(".")[1]))
+    if dec == 0:
+        return fmt_tick
+    return lambda v: ("%.*f" % (dec, float(v)))
 
 
 def _tx(v, scale):
@@ -1013,11 +1091,42 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
     ymin, ymax = yt[0], yt[-1]
     pw, ph = width - ML - MR, height - MT - MB
 
+    # 显示范围：刻度范围外再留 4% 边（与原图 autoscale 类似），数据超出刻度范围时扩展到能装下（最多再扩 35%）
+    def _bounds(tlo, thi, vals, log):
+        span = thi - tlo if thi > tlo else 1.0
+        pad = 0.04 * span
+        lo = min(tlo - pad, (min(vals) - 0.01 * span) if vals else tlo - pad)
+        hi = max(thi + pad, (max(vals) + 0.01 * span) if vals else thi + pad)
+        lo = max(lo, tlo - 0.35 * span)
+        hi = min(hi, thi + 0.35 * span)
+        return lo, hi
+
+    def _tv(v, sc):
+        return math.log10(v) if sc == "log" else v
+
+    dx = [_tv(p[0], xsc) for pts in data.values() for p in pts if not (xsc == "log" and p[0] <= 0)]
+    dy = [_tv(p[1], ysc) for pts in data.values() for p in pts if not (ysc == "log" and p[1] <= 0)]
+    xlo, xhi = _bounds(_tv(xmin, xsc), _tv(xmax, xsc), dx, xsc == "log")
+    ylo, yhi = _bounds(_tv(ymin, ysc), _tv(ymax, ysc), dy, ysc == "log")
+    lx = meta["x"].get("limits")
+    ly = meta["y"].get("limits")
+    if lx and len(lx) == 2 and lx[0] != lx[1] and not (xsc == "log" and min(lx) <= 0):
+        xlo, xhi = _tv(min(lx), xsc), _tv(max(lx), xsc)
+    if ly and len(ly) == 2 and ly[0] != ly[1] and not (ysc == "log" and min(ly) <= 0):
+        ylo, yhi = _tv(min(ly), ysc), _tv(max(ly), ysc)
+    xspan = (xhi - xlo) if xhi > xlo else 1.0
+    yspan = (yhi - ylo) if yhi > ylo else 1.0
+
+    xinv = bool(meta["x"].get("invert"))
+    yinv = bool(meta["y"].get("invert"))
+
     def X(v):
-        return ML + (_tx(v, xsc) - _tx(xmin, xsc)) / (_tx(xmax, xsc) - _tx(xmin, xsc)) * pw
+        tv = _tx(v, xsc)
+        return ML + ((xhi - tv) if xinv else (tv - xlo)) / xspan * pw
 
     def Y(v):
-        return MT + (1 - (_tx(v, ysc) - _tx(ymin, ysc)) / (_tx(ymax, ysc) - _tx(ymin, ysc))) * ph
+        tv = _tx(v, ysc)
+        return MT + ((tv - ylo) if yinv else (yhi - tv)) / yspan * ph
 
     o = []
     o.append('<?xml version="1.0" encoding="UTF-8"?>')
@@ -1031,13 +1140,16 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
     o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT + ph, ML + pw, MT + ph))
     o.append('  <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#333333" stroke-width="1"/>' % (ML, MT, ML, MT + ph))
     # x 刻度
+    fx = axis_fmt(xt)
+    fy = axis_fmt(yt)
     o.append('  <g id="xticks" data-axis="x">')
     for t in xt:
         px = X(t)
         o.append('    <line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#333333" stroke-width="1"/>'
                  % (px, MT + ph, px, MT + ph + 5))
-        o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="middle" fill="#1a1a1a">%s</text>'
-                 % (px, MT + ph + 19, esc(fmt_tick(t))))
+        if not meta["x"].get("prop"):
+            o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="middle" fill="#1a1a1a">%s</text>'
+                     % (px, MT + ph + 19, esc(fx(t))))
     o.append('  </g>')
     # y 刻度
     o.append('  <g id="yticks" data-axis="y">')
@@ -1045,8 +1157,9 @@ def svg_draw(meta, data, path, width=760, height=500, note=""):
         py = Y(t)
         o.append('    <line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#333333" stroke-width="1"/>'
                  % (ML - 5, py, ML, py))
-        o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="end" fill="#1a1a1a">%s</text>'
-                 % (ML - 9, py + 4, esc(fmt_tick(t))))
+        if not meta["y"].get("prop"):
+            o.append('    <text x="%.1f" y="%.1f" font-size="11" text-anchor="end" fill="#1a1a1a">%s</text>'
+                     % (ML - 9, py + 4, esc(fy(t))))
     o.append('  </g>')
     # 轴名
     if meta["x"].get("label"):
