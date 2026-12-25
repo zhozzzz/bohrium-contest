@@ -1,0 +1,20 @@
+[
+ {
+  "version": 1,
+  "file": "slides.pptx",
+  "sha256": "7924a8dc8c8342062f79369c3ab727181994931c6c15c4fcecd7b94505f97cf2",
+  "slides": 8,
+  "stage": "initial",
+  "time": "2026-12-25T13:55:02"
+ },
+ {
+  "version": 2,
+  "file": "slides_v2.pptx",
+  "sha256": "92ca01ef188695acb714632f4f4727b8b5d8702e06bee6a1bccd8346d1cdfba1",
+  "slides": 7,
+  "applied": 7,
+  "rejected": 1,
+  "stage": "edited",
+  "time": "2026-12-25T13:55:02"
+ }
+]

@@ -1,43 +1,291 @@
 {
- "case_id": "demo-controlnet-2023",
+ "case_id": "synth-generate-01",
  "status": "partial",
- "slide_count": 12,
+ "slide_count": 7,
  "artifacts": {
-  "deck_pptx": "/app/output/slides.pptx",
-  "deck_edited_pptx": "/app/output/slides_v2.pptx",
+  "deck_pptx": "/app/output/slides_v2.pptx",
   "preview_pdf": null,
   "preview_png": [],
-  "evidence_map_json": "/app/output/slides_evidence_map.json",
-  "evidence_map_csv": "/app/output/slides_evidence_map.csv",
+  "evidence_map_json": "/app/output/slides_v2_evidence_map.json",
+  "evidence_map_csv": "/app/output/slides_v2_evidence_map.csv",
   "outline": "/app/work/outline.json",
+  "template": "/input\\template.pptx",
+  "starting_deck": null,
+  "deck_initial_pptx": "/app/output/slides.pptx",
+  "render_json": "/app/output/preview_v2/render.json",
+  "layout_report": "/app/output/layout_report.json",
+  "template_inheritance": "/app/output/template_inheritance.json",
+  "template_report": "/app/output/template_report.json",
+  "case": "/input\\case.json",
+  "paper_pdf": "/input\\paper.pdf",
   "edit_log": "/app/output/edit_log.json",
   "versions": "/app/output/versions.json",
-  "diff_md": "/app/output/diff.md",
-  "diff_json": "/app/output/diff.json"
+  "diff_json": "/app/output/diff.json",
+  "diff_md": "/app/output/diff.md"
  },
  "render": {
   "pdf": null,
   "png": [],
   "engine": null,
-  "unavailable_reason": "soffice_not_found"
+  "unavailable_reason": "office_backend_not_found",
+  "deck": "/app/output/slides_v2.pptx"
  },
- "selfcheck": {
-  "outline_lint": "PASS",
-  "quotes": "12/12",
-  "numbers": "40/40",
-  "evidence_slides": "11/11",
-  "check_deck": "PASS",
-  "notes": "11/11"
- },
- "edits": {"applied": 8, "rejected": 1, "slides_after": 11},
  "uncertainty": [
-  "示例运行环境没有 LibreOffice，未生成 PDF/PNG 预览（status=partial）；装有 office-renderer 的评测环境会补出预览",
-  "编辑指令里有一条故意违规（37%）被 I1 拒绝并回滚；这类小整数鉴别力限制见 REFERENCE 4.1"
+  {
+   "category": "run_failed",
+   "detail": "office preview not rendered: office_backend_not_found"
+  },
+  {
+   "category": "cannot_judge",
+   "detail": "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对"
+  },
+  {
+   "category": "material_missing",
+   "detail": "required_files missing: preview/slides.pdf"
+  }
  ],
  "change_log": [
-  "build_deck: slides=12 template=True deck=False",
-  "edit_deck: compress/claim/notes/bullet/move/drop → slides_v2.pptx（applied 8, rejected 1）",
-  "diff_decks: slides 12 -> 11, changed 7 slides",
-  "finalize_result: merged outline_lint/check_deck selfcheck"
- ]
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input\\template.pptx; pdf from case hint: /input\\paper.pdf; mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf; edits applied from /input\\edits.json (found); final deck = slides_v2.pptx; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); paper_ground rc=0; outline_draft rc=0; outline_lint rc=0; build_deck rc=0; seed_versions: versions.json; edit_deck rc=0; diff_decks rc=0; render_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "deck_sha256": "9834927b3a2086156c34d29f6473218c9900ef67633a134306d4af03a22833d3",
+ "slide_size_in": [
+  13.333,
+  7.5
+ ],
+ "stage": "finalized",
+ "edited": true,
+ "selfcheck": {
+  "outline_lint": "PASS",
+  "quotes": "7/7",
+  "numbers": "6/6",
+  "evidence_slides": "6/7",
+  "check_deck": "PASS",
+  "notes": "7/7",
+  "layout_audit": {
+   "severe": 0,
+   "total": 0,
+   "by_code": {}
+  },
+  "template_inheritance": "PASS"
+ },
+ "selfcheck_warnings": {
+  "outline_lint": [],
+  "check_deck": [
+   "C7 preview files not found in /app/output/preview_v2"
+  ],
+  "render_check": []
+ },
+ "status_reasons": [
+  "render.pdf missing (office_backend_not_found)"
+ ],
+ "sources": {
+  "mode": "generate",
+  "discovered": [
+   "template from case hint: /input\\template.pptx",
+   "pdf from case hint: /input\\paper.pdf",
+   "mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf",
+   "edits applied from /input\\edits.json (found); final deck = slides_v2.pptx",
+   "preview PDF not produced; render_check skipped (see result.render.unavailable_reason)",
+   "paper_ground rc=0",
+   "outline_draft rc=0",
+   "outline_lint rc=0",
+   "build_deck rc=0",
+   "seed_versions: versions.json",
+   "edit_deck rc=0",
+   "diff_decks rc=0",
+   "render_deck rc=0",
+   "check_deck rc=0",
+   "pptx_probe rc=0",
+   "layout_audit rc=0",
+   "template_inheritance rc=0"
+  ],
+  "inputs": [
+   {
+    "role": "case",
+    "path": "/input\\case.json",
+    "bytes": 536,
+    "sha256": "631f880c78182118e2ff6b0fdb2dd607ce8e21114bd2b31e6a5f037758b49657"
+   },
+   {
+    "role": "paper_pdf",
+    "path": "/input\\paper.pdf",
+    "bytes": 4388,
+    "sha256": "91137f26c3202277a2dca28a5a120479424a4c0cfe9f7e8b041a23469d6c119a"
+   },
+   {
+    "role": "template",
+    "path": "/input\\template.pptx",
+    "bytes": 27391,
+    "sha256": "9d20d99b0ca08d2c2b39eaff6eaa9de7bff19b340a0471830f3efaef00d99c9e"
+   },
+   {
+    "role": "edits",
+    "path": "/input\\edits.json",
+    "bytes": 704,
+    "sha256": "61afdeb250fdfb33539d60e10b54fe451c20c6b5d33474665d8fd5380b779938"
+   }
+  ],
+  "renderer": null,
+  "versions": {
+   "python": "3.12.14",
+   "python-pptx": "1.0.2",
+   "pypdf": "6.21.4"
+  }
+ },
+ "uncertainty_by_category": {
+  "material_missing": [
+   "required_files missing: preview/slides.pdf"
+  ],
+  "cannot_judge": [
+   "pdftotext 不可用，改用 pypdf 抽取文本（不保留版面）；引用页码仍需人工核对"
+  ],
+  "run_failed": [
+   "office preview not rendered: office_backend_not_found"
+  ]
+ },
+ "edit_summary": {
+  "applied": 7,
+  "rejected": 1,
+  "slides_after": 7,
+  "evidence_map": {
+   "in": "/app/output/slides_evidence_map.json",
+   "out": "/app/output/slides_v2_evidence_map.json",
+   "kept": 6,
+   "dropped_evidence": 1,
+   "csv": "/app/output/slides_v2_evidence_map.csv"
+  }
+ },
+ "versions": [
+  {
+   "version": 1,
+   "file": "slides.pptx",
+   "sha256": "9834927b3a2086156c34d29f6473218c9900ef67633a134306d4af03a22833d3",
+   "slides": 8,
+   "stage": "initial",
+   "time": "2026-12-25T14:37:16"
+  },
+  {
+   "version": 2,
+   "file": "slides_v2.pptx",
+   "sha256": "9dd46f1d7c583afab346e1382836a657ac4637237efb2af1428cdad57af6bbc8",
+   "slides": 7,
+   "applied": 7,
+   "rejected": 1,
+   "stage": "edited",
+   "time": "2026-12-25T14:37:16"
+  }
+ ],
+ "version_count": 2,
+ "diff_summary": {
+  "changed_slides": 5,
+  "changed_fields": 14,
+  "slide_delta": -1
+ },
+ "deliverables": [
+  {
+   "field": "deck_pptx",
+   "path": "/app/output/slides_v2.pptx"
+  },
+  {
+   "field": "evidence_map_json",
+   "path": "/app/output/slides_v2_evidence_map.json"
+  },
+  {
+   "field": "evidence_map_csv",
+   "path": "/app/output/slides_v2_evidence_map.csv"
+  },
+  {
+   "field": "outline",
+   "path": "/app/work/outline.json"
+  },
+  {
+   "field": "template",
+   "path": "/input\\template.pptx"
+  },
+  {
+   "field": "deck_initial_pptx",
+   "path": "/app/output/slides.pptx"
+  },
+  {
+   "field": "render_json",
+   "path": "/app/output/preview_v2/render.json"
+  },
+  {
+   "field": "layout_report",
+   "path": "/app/output/layout_report.json"
+  },
+  {
+   "field": "template_inheritance",
+   "path": "/app/output/template_inheritance.json"
+  },
+  {
+   "field": "template_report",
+   "path": "/app/output/template_report.json"
+  },
+  {
+   "field": "case",
+   "path": "/input\\case.json"
+  },
+  {
+   "field": "paper_pdf",
+   "path": "/input\\paper.pdf"
+  },
+  {
+   "field": "edit_log",
+   "path": "/app/output/edit_log.json"
+  },
+  {
+   "field": "versions",
+   "path": "/app/output/versions.json"
+  },
+  {
+   "field": "diff_json",
+   "path": "/app/output/diff.json"
+  },
+  {
+   "field": "diff_md",
+   "path": "/app/output/diff.md"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/slides.pptx"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/slides_evidence_map.json"
+  },
+  {
+   "field": "required_file",
+   "path": "/app/output/result.json"
+  }
+ ],
+ "output_contract": {
+  "required_files": [
+   "slides.pptx",
+   "slides_evidence_map.json",
+   "result.json",
+   "preview/slides.pdf"
+  ],
+  "deck": "按模板版式生成的可编辑 pptx",
+  "preview": "真实渲染的 PDF/PNG 预览"
+ },
+ "deck": "slides_v2.pptx",
+ "preview": null,
+ "required_files": [
+  "slides.pptx",
+  "slides_evidence_map.json",
+  "result.json"
+ ],
+ "missing_required_files": [
+  "preview/slides.pdf"
+ ],
+ "output_contract_notes": [
+  "required_files.slides.pptx is the initial deck; final edited deck is artifacts.deck_pptx / top-level deck"
+ ],
+ "change_records": [
+  "build_deck: slides=8 template=True deck=False render_pdf=False render_engine=None",
+  "template from case hint: /input\\template.pptx; pdf from case hint: /input\\paper.pdf; mode=generate template=/input\\template.pptx deck=None pdf=/input\\paper.pdf; edits applied from /input\\edits.json (found); final deck = slides_v2.pptx; preview PDF not produced; render_check skipped (see result.render.unavailable_reason); paper_ground rc=0; outline_draft rc=0; outline_lint rc=0; build_deck rc=0; seed_versions: versions.json; edit_deck rc=0; diff_decks rc=0; render_deck rc=0; check_deck rc=0; pptx_probe rc=0; layout_audit rc=0; template_inheritance rc=0"
+ ],
+ "example_note": "合成“生成+编辑”案例的真实 result.json（无 Office 后端，status=partial）：deck 指向最终 slides_v2.pptx，preview 为 null，missing_required_files 如实列缺失 PDF；顶层契约字段是真实值/路径/null，不是说明文案；路径已脱敏为 /app 与 /input。"
 }

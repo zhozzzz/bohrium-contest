@@ -2,86 +2,93 @@
 
 本文件给"想复用/想改"的人看：为什么这样设计、每个脚本做什么、失败模式如何被拦住。
 
-## 1. 问题拆解：论文→PPT 的三类转换损失
-
-把论文搬上幻灯片，最常见的损失是三类，本 Skill 各有一道对应的闸门：
+## 1. 问题拆解：生成与编辑的五类损失
 
 | 损失 | 典型症状 | 本 Skill 的闸门 |
 |---|---|---|
-| 事实损失 | 数字被改写、单位丢失、图号张冠李戴、把示意图当数据 | `outline_lint.py` 的 E1（引文逐字）/ E2（数字可追溯）/ E3（图号存在） |
-| 主线损失 | 按段落顺序贴摘要与正文，页序讲不通 | `mainline` 四个字段 + 页型顺序（question→method→result→limitation→summary） |
-| 讲解损失 | 备注缺失，或备注复述页面文字 | E5（notes 必须存在且 3-gram 重合 ≤0.35） |
+| 模板损失 | 内容贴进默认母版/版式，主题字体与配色被覆盖 | `template_inheritance.py` 逐字节对比母版/版式/主题；`layout_audit.py` L8 版式名核对 |
+| 内容损失 | 迁移时丢图片、丢表格、丢备注、丢原页号 | `deck_ingest.py` 保留图片/表格/备注/来源页；`check_deck.py` C2/C7；`migration_map.json` |
+| 版面损失 | 越界、图片拉伸、文本溢出、占位符残留、页脚漂移 | `layout_audit.py` L1–L6；`outline_lint.py` E6 密度 |
+| 导出损失 | PDF 页数不对、字体被替换、图片丢失、文件打不开 | `build_deck.py` 真实 Office 渲染；`render_check.py` R1–R5 |
+| 迭代损失 | 改稿时改坏数字/图号、改一页坏全册、说不清哪版是交付版 | `edit_deck.py` I1–I4 回滚；`diff_decks.py` 逐页 diff；`versions.json` |
 
-另有两条工程闸门：密度预算（E6，防溢出）与页数上限（E7，防超页）。
+另有两条事实闸门：`outline_lint.py` E1（引文逐字）/E2（数字可追溯）/E3（图号存在）/E5（自动生成的备注不复述；迁移页原备注保留，重合记 warning）。
 
 ## 2. 脚本清单
 
 | 脚本 | 作用 | 关键输出 |
 |---|---|---|
-| `paper_ground.py` | `pdftotext -layout` 抽页码化文本；正则识别图/表题注与章节标题 | `ground.json`、`paper_text.md`、`anchors.md` |
-| `outline_lint.py` | 大纲证据闸门（E1–E7） | `selfcheck_lint.json`（errors/warnings/stats） |
+| `run.py` | 角色判定 + 路线选择 + 全流程编排 | `result.json` 汇总、`sources.json` |
+| `deck_ingest.py` | 起始稿 → 页级大纲 + deck ground + 图片/表格/备注 | `outline.json`、`ground.json`、`assets/`、`migration_map.json` |
+| `paper_ground.py` | PDF → 页码化文本/题注/章节（pdftotext 优先，pypdf 回退） | `ground.json`、`paper_text.md`、`anchors.md` |
+| `outline_draft.py` | 论文 ground → 自动草稿大纲（单位口径截断） | `outline.json` |
+| `outline_lint.py` | 大纲证据闸门 E1–E7 | `selfcheck_lint.json` |
 | `pptx_probe.py` | 读模板/起始稿：版式、占位符类型、尺寸、已有页 | `template_report.json` |
-| `build_deck.py` | 按大纲+模板建 pptx；写备注；导出 PDF/PNG 预览；写证据映射与 result.json | `slides.pptx`、`slides_evidence_map.json/.csv`、`result.json` |
-| `check_deck.py` | 成品自检（C1–C7）：可打开、页数、备注、占位符残留、数字、notes 重合 | `selfcheck.json` |
-| `edit_deck.py` | 按 `edits.json` 改稿；逐条查不变量 I1–I4，违规回滚并留痕；追加版本账 | `slides_v*.pptx`、`edit_log.json`、`versions.json` |
-| `diff_decks.py` | 两版 deck 的逐页 diff（title/claim/bullets/notes/caption/evidence/images） | `diff.json`、`diff.md` |
+| `build_deck.py` | 按 outline + 模板建 pptx；真实渲染；写证据映射与 result | `slides.pptx`、`slides_evidence_map.json/.csv`、`preview/` |
+| `edit_deck.py` | 按 edits.json 受约束改稿（I1–I4，违规回滚）；更新证据映射 | `slides_v2.pptx`、`edit_log.json`、`slides_v2_evidence_map.*` |
+| `diff_decks.py` | 两版 deck 逐页 diff | `diff.json`、`diff.md` |
+| `render_deck.py` | 对编辑后的最终 deck 重新做 Office 渲染 | `preview_v2/`、`render.json` |
+| `check_deck.py` | 成品自检 C1–C7 | `selfcheck_check.json` |
+| `layout_audit.py` | 版面体检 L1–L8 | `layout_report.json` |
+| `render_check.py` | PDF vs deck：页数/标题/字体/图片/文本 | `render_check.json` |
+| `template_inheritance.py` | 模板母版/版式/主题字节级继承证明 | `template_inheritance.json` |
+| `adopt_preview.py` | 把外部 Office 渲染工具产出的 PDF/PNG 登记进 result.json | 更新 `render`/`artifacts` |
+| `finalize_result.py` | 合并自检/来源/不确定性，降级 status，镜像 output_contract | `result.json` |
 
-### 2.1 题目文本的"逐字"口径
+## 3. 为什么迁移优先
 
-`norm()` 把大小写、空白、引号（“”→""）、连字符（–—→-）、行末断词（`-\n`）统一之后再比较；因此
-跨行引用可以匹配，但**不能跨页、不能跨栏拼接**（`pdftotext -layout` 会把双栏的左右栏交错，跨栏拼接必然不匹配）。
-遇到 arXiv 边栏戳记、脚注打断句子时，引用选在戳记前后的一段完整子句。
+题目核心是"把已有学术演示迁到新模板"：输入里有起始稿时，内容、图片、表格、备注和页号都应来自起始稿，而不是从论文重新挑句子。`deck_ingest.py` 把起始稿读成与 `outline_lint.py` 同一契约的页级大纲；`build_deck.py` 再按目标模板的母版/版式重建。论文 PDF 只在没有起始稿时作为内容来源。
 
-### 2.2 数字可追溯口径
+**为什么编辑必须走脚本**：手工改 pptx 很容易丢证据页脚、改坏数字、说不清改了什么。`edit_deck.py` 把每条改稿当"提案"：先改、再查、违规就回滚，并把 applied/rejected 都写进 `edit_log.json`；`diff_decks.py` 把 before→after 留给评审看。
 
-对每页可见文字（title/claim/bullets）做 `\d+(?:[.,]\d+)*%?` 抽取，token 必须在论文全文（所有页拼接、同一 `norm`）出现。
-这条规则会拦下"把 23% 写成 26%"、"把 1.6× 写成 2×"这类搬运事故。若必须提到论文外的数（如"本次汇报 10 分钟"），写进 notes 而不是页面文字。
+## 4. 版式与字体规则
 
-### 2.3 题注识别的误报处理
+- 密度：bullets ≤5；单条 ≤110 单位；正文（claim+bullets）≤380 单位；标题 ≤46 单位（汉字/全角=2，英文数字=1）。
+- 字号：正文按要点数 20/18/16pt 递减；claim 加粗；题注/页脚 9–11pt 小字。
+- 对齐：正文用版式自带缩进；证据页脚统一放右下（`left=0.62W, top=0.93H, w=0.36W, h=0.055H`，shape 名 `EVIDENCE_FOOTER`）。
+- 图片：单图进 `PICTURE` 占位符并取消裁切、等比收进框；多图/无占位符在正文区排网格；绝不拉伸或裁掉坐标轴。
+- 表格：优先用 `TABLE` 占位符几何；表头 12pt 加粗、表体 11pt；超行/超列在 ingest 阶段截断并写 notes。
+- 主题：不写字体名（继承主题）；不新增母版；不改版式占位符几何（仅图/表页把正文占位符缩到顶部一条给内容腾位置，体检会复查）。
+- 起始稿页的 layout 名在目标模板里存在且占位符够用就优先沿用，再按类型打分兜底。
 
-`pdftotext` 会把正文行首的 "Fig. 20 shows ..." 抽成题注样式。`paper_ground.py` 只在以下任一条件成立时认作题注：
-标签后带分隔符（`.`/`:`/`|`/`：`），或剩余文本以大写/数字开头且不是 `shows/is/are/we/that...` 这类动词起句。
-同页同标签只保留第一条。题注识别只用于"图号是否存在"的核对与 `anchors.md` 的提示，**引文核验仍以整页文本为准**。
+## 4.5 编辑与版本账
 
-### 2.4 版面策略
+- ops：`set_title/set_claim/set_notes/replace_bullet/add_bullet/remove_bullet/compress/move_slide/drop_slide`；`slide` 0-based、按当前页序；先文本编辑，再 move/drop。
+- 不变量：I1 数字可追溯（该页证据页或 `allowed_numbers`）、I2 密度、I3 notes 非空、I4 原证据页脚不丢；违规回滚并写 `rejected`。
+- 证据映射：move/drop 后 `slide` 号与 `slide_title` 自动更新；被删页证据单列；`run.py` 最终 `artifacts.evidence_map_json` 指向更新后的映射。
+- 版本账：`run.py` 先把初版登记为 `versions.json` v1（sha256/页数/时间），`edit_deck.py` 追加 v2（applied/rejected 条数）；`diff.md` 给逐页 before→after；回退就是换回上一版文件。
+- 编辑后 `check_deck` 用 `--expected-slides` 与 `--allowed-numbers-file`；`layout_audit`/`render_check`/`template_inheritance` 全部针对最终 `slides_v2.pptx`。
 
-- 版式选择：按占位符类型集合打分（`TITLE`→标题、`TITLE+BODY`→内容、`TITLE+PICTURE`→图、`TITLE+TABLE`→表）；多余占位符扣分，避免选到复杂版式。
-- 内容页：正文第一段 = 加粗 claim（字号按要点数 20/18/16pt 递减），要点为一级缩进；不新建母版、不改主题字体。
-- 图页：若有图片占位符则 `insert_picture`，否则内容区 `add_picture`；题注单独小字文本框；页脚为 `p<页码> · <ref>`（shape 名 `EVIDENCE_FOOTER`，自检时不计入内容）。
-- 起始稿（`--deck`）：保留母版，清空旧 sldId 后重建页面——"改稿"而不是"重做一份"。
+## 4.6 返修要点（12-25，按 SciMaster 008/013）
 
-### 2.5 预览与版式复核
+- **A1 outline 不覆盖**：默认 `work/outline.json` 已存在且非 `--fresh` 时，migrate 只让 `deck_ingest` 写临时 `work/_ingest_regen.json` 生成 ground/assets；`--fresh` 才重新抽取。
+- **A2 契约真值**：`output_contract` 原样保留；顶层只填真实值——`deck`/`slides`/`pptx` → 最终 `artifacts.deck_pptx`、`preview` → 真实最终预览、`edit_log`/`versions`/`diff`/`report` → 对应 artifact、`required_files`/`missing_required_files` 按实际存在列、`must_keep` 结构化；非默认 pptx/pdf 名复制真实产物；未知键 `null` + `output_contract_notes`；绝不抄说明文案。
+- **C 保底骨架**：`run.py` 读完 case.json 即写 `status=partial` 骨架 `result.json`，之后按阶段增量更新；脚本超时 240s、build_deck 300s、soffice/pdftoppm 180s。
+- **013 同类防线**：`case_id` 认 `id`；`case_slide_limit` 排除 `source/original/input/start`；有论文 PDF + 起始稿时额外抽 `ground_paper`、`--paper-ground` 支持 `source="paper"`（outline_lint / check_deck / edit_deck 都按论文页核验 I1/E1/C4）；`case.json` 只读，改稿只写 `work/edits.json`；原生 chart 在本页无真实表格时转原生可编辑表。
 
-`build_deck.py` 在找到 `soffice` 时导出 PDF（`--headless --convert-to pdf`），再用 `pdftoppm -png -r 72` 出每页 PNG；
-找不到就写 `render.unavailable_reason`，不假装有预览。
+## 5. 渲染与导出证明
 
-## 3. 与题目评分维度的对应
+`build_deck.py` 找真实 Office 后端：`OFFICE_RENDERER`/`SOFFICE_PATH` → PATH 的 `soffice/libreoffice/lowriter/unoconv` → 常见安装路径。导出 PDF 后优先 `pdftoppm`、否则 PyMuPDF 出逐页 PNG。编辑后用 `render_deck.py` 重新渲染最终版。`render_check.py` 用 PDF 文本/字体/XObject 与 deck 逐页对照；`template_inheritance.py` 用 zip 部件 sha256 证明母版/版式/主题未改。没有后端时写 `render.unavailable_reason` 并降 `partial`，不伪造预览。
 
-- 实际效果（40）：claim/证据链/数字/图表编号 → E1–E4、C4；
-- 使用增益（25）：同一份论文、同一模板下，Skill 产物与"直接粘贴段落"的基线产物对比：证据覆盖率、数字一致率、notes 覆盖率（见 `examples/example_comparison.md` 的本地对照口径）；
-- 创新增益（15）：三条可复算的机制——证据闸门（引文逐字）、数字可追溯、备注-页面去重；均为脚本可重跑的判定，不是主观描述；
-- 可靠体验（10）：异常表 + 降级路径 + `status` 字段如实反映 partial；
-- 生态贡献（10）：schema、预算、示例、`REFERENCE.md` 与可复用的 5 个脚本。
+## 6. 状态与不确定性
 
-## 4. 已知限制
+`status` 以交付物为准：lint/check/layout/render_check/继承任何一项不通过，或没有预览 PDF，都会从 `success` 降为 `partial`；输入不可读/抽稿失败为 `failed`；预览补齐（真实渲染或外部工具登记）后可恢复 `success`。`uncertainty` 每条带 `category`：`material_missing`（材料缺失）、`cannot_judge`（可降级但无法判定）、`run_failed`（依赖/脚本/渲染失败）。`status_reasons` 汇总降级原因，`sources` 记录角色判定、输入哈希、渲染后端与依赖版本。`case_id` 最终优先 case.json 的 `id`；`stage` 记录骨架/阶段推进。
 
-1. `pdftotext -layout` 对纯图页（扫描页）抽不出文字：`paper_ground.py` 会给出 `chars` 很小的页，需人工 OCR 或跳过；
-2. 题注识别是启发式的：不同出版社（"Fig. 1." vs "Figure 1 |"）可能需要补正则；
-3. 溢出预算是字符级启发式，不是排版测量：真正是否溢出以 PDF/PNG 预览为准；
-4. 表格页只做透传（论文表格单元格文字），不做重新排版；
-5. 备注去重基于 3-gram，对中英混排的短备注可能偏高（阈值 0.35 可调 `--budget`）。
+## 7. 依赖与版本
 
-## 4.1 编辑与版本（`edit_deck.py` / `diff_decks.py`）
+- 必需：Python 3 标准库 + `python-pptx`（本包用 1.0.2 验证）。
+- 可选：`pypdf`（PDF 文本回退与 render_check）、PyMuPDF（PDF 渲染/字体）、`pdftotext`/`pdftoppm`（poppler）、LibreOffice（真实渲染）。
+- 不依赖网络；不调用云端模型；不写账号/token/API key。
 
-- **指令即补丁**：`edits.json` 的每条 op 是对当前 deck 的一次原子编辑（`set_title`/`set_claim`/`set_notes`/`replace_bullet`/`add_bullet`/`remove_bullet`/`compress`/`drop_slide`/`move_slide`）。改完立刻跑检查，不过就回滚，`edit_log.json` 里 `applied`/`rejected` 各带原因。
-- **不变量 I1 的作用域**：从页脚 `EVIDENCE_FOOTER`（如 `Section 3.1 p5` / `Figure 2 p5`）解析出 `p(\d+)`，要求页面数字出现在**这些页**的文本里；无页脚时退回全文。这比"数字在整篇论文里出现过"更严（避免把别页的数字搬到本页）。`allowed_numbers` 用于放行论文里搜不到但汇报必须说的数（如时长）。
-- **`compress` 语义**：从尾部删要点直到 `units(claim)+Σunits(bullets) ≤ max_units`，不自动改写句子——改写应由上游（LLM 或人）给出 `set_claim`/`replace_bullet` 的文本。
-- **移页/删页索引**：`slide` 是 0-based、按当前顺序；先做文本编辑再做 `move_slide`/`drop_slide`。删页后 `check_deck.py` 需 `--expected-slides` 对齐。
-- **版本账**：`versions.json` 每版记 `version / file / sha256 / slides / applied / rejected / time`；回退即把上一版文件重新作为当前版（`cp slides.pptx slides_v2.pptx` 或改名）。
-- **diff 的口径**：body 取"除 title、footer、caption 外的第一个有文本的形状"；比较的是文本内容与图片数量，不做形状几何比较（几何问题看 `check_deck.py` 的占位符与密度检查、以及 PDF/PNG 预览）。
+## 8. 可复用的最小示例
 
-## 5. 维护
+- `examples/example_outline.json`：12 页人工改写大纲（含 claim/evidence/notes）。
+- `examples/example_edits.json`：受约束编辑指令示例；`examples/example_diff.md`：逐页 before→after。
+- `examples/example_edit_log.json` / `example_versions.json`：编辑留痕与版本账示例。
+- `examples/example_migration_outline.json`：起始稿迁移大纲（带 `source` 与 `migration_map` 结构）。
+- `examples/example_migration_map.json`：源页→新页映射与删除清单。
+- `examples/example_result.json`：真实本地“生成+编辑”result.json；顶层 `deck` 指向真实最终 `slides_v2.pptx`，无渲染时 `preview=null`、`missing_required_files` 如实列缺失 PDF，`edit_log`/`versions`/`diff` 等映射为真实路径或 null。
+- `examples/example_layout_report.json/.md`：版式体检输出。
+- `examples/example_render_check.json`、`examples/example_template_inheritance.json`：渲染核对与继承证明样例（标为合成/示例）。
 
-- 改动 `outline_schema.json` 的字段时，同步 `outline_lint.py` 的必填判断；
-- 改 `style_budget.json` 的阈值不需要改代码（`outline_lint.py` 每次读取）；
-- 版本：1.0（2026-12）。
+**示例均为接口与结构说明，不是官方案例、白板或平台得分。**

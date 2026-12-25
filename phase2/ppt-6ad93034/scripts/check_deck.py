@@ -49,11 +49,15 @@ def main():
     ap.add_argument("--deck", required=True)
     ap.add_argument("--outline", required=True)
     ap.add_argument("--ground", required=True)
+    ap.add_argument("--paper-ground", default="",
+                    help="可选：论文 ground；C4 数字可追溯同时搜论文全文（迁移页 source=paper）")
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview-dir", default="")
     ap.add_argument("--evidence-map", default="")
     ap.add_argument("--expected-slides", type=int, default=None,
                     help="编辑后页数会变（drop/move），用它给出期望页数；不给就按 outline 的页数比")
+    ap.add_argument("--allowed-numbers", default="", help="逗号分隔：允许出现但论文里没有的数字（编辑用）")
+    ap.add_argument("--allowed-numbers-file", default="", help="edits.json 或含 allowed_numbers 的 JSON")
     args = ap.parse_args()
 
     try:
@@ -64,10 +68,26 @@ def main():
 
     outline = json.load(open(args.outline, encoding="utf-8-sig"))
     ground = json.load(open(args.ground, encoding="utf-8-sig"))
+    allowed = set(x.strip() for x in (args.allowed_numbers or "").split(",") if x.strip())
+    if args.allowed_numbers_file and os.path.exists(args.allowed_numbers_file):
+        try:
+            ad = json.load(open(args.allowed_numbers_file, encoding="utf-8-sig"))
+            if isinstance(ad, dict):
+                ad = ad.get("allowed_numbers", [])
+            allowed |= set(str(x) for x in (ad or []))
+        except Exception:  # noqa: BLE001
+            pass
     paper = " ".join(norm(p["text"]) for p in ground["pages"])
+    if args.paper_ground and os.path.exists(args.paper_ground):
+        try:
+            pg = json.load(open(args.paper_ground, encoding="utf-8-sig"))
+            paper += " " + " ".join(norm(p["text"]) for p in pg.get("pages", []))
+        except Exception:  # noqa: BLE001
+            pass
 
     errors, warnings = [], []
     stats = {"slides": 0, "with_notes": 0, "numbers": 0, "traceable": 0, "untraceable": [],
+             "allowed": 0, "allowed_numbers": sorted(allowed),
              "max_notes_overlap": 0.0, "empty_title": [], "placeholder_left": []}
 
     try:
@@ -78,6 +98,7 @@ def main():
         sys.exit(4)
 
     slides = list(prs.slides)
+    outline_slides = outline.get("slides", [])
     stats["slides"] = len(slides)
     expected = args.expected_slides if args.expected_slides is not None else len(outline.get("slides", []))
     if len(slides) != expected:
@@ -129,18 +150,30 @@ def main():
             ov = len(ng & grams(visible)) / max(1, len(ng))
             stats["max_notes_overlap"] = max(stats["max_notes_overlap"], ov)
             if ov > 0.35:
-                errors.append("C5 slide %d notes overlap %.2f" % (i, ov))
+                origin = ""
+                if i - 1 < len(outline_slides):
+                    origin = (outline_slides[i - 1].get("source") or {}).get("notes_origin", "")
+                if origin == "source":
+                    warnings.append("C5 slide %d keeps verbatim source notes (overlap %.2f); "
+                                    "allowed for migrated pages" % (i, ov))
+                else:
+                    errors.append("C5 slide %d notes overlap %.2f" % (i, ov))
         # 数字
         for tok in NUM.findall(visible):
             stats["numbers"] += 1
             t = tok.rstrip("%")
             if t in paper or tok in paper:
                 stats["traceable"] += 1
+            elif t in allowed or tok in allowed:
+                stats["traceable"] += 1
+                stats["allowed"] += 1
             else:
                 stats["untraceable"].append({"slide": i, "token": tok})
                 errors.append("C4 slide %d number %r not in paper" % (i, tok))
         per_slide.append({"slide": i, "title": title, "chars": len(visible),
-                          "notes_chars": len(notes), "has_notes": bool(notes.strip())})
+                          "notes_chars": len(notes), "has_notes": bool(notes.strip()),
+                          "notes_origin": ((outline_slides[i - 1].get("source") or {}).get("notes_origin", "")
+                                           if i - 1 < len(outline_slides) else "")})
 
     # C7 预览与映射
     if args.preview_dir:

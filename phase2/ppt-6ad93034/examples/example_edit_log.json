@@ -1,0 +1,64 @@
+{
+ "deck_in": "/app/output/slides.pptx",
+ "deck_out": "/app/output/slides_v2.pptx",
+ "applied": [
+  {
+   "op": "set_claim",
+   "slide": 2
+  },
+  {
+   "op": "set_notes",
+   "slide": 2
+  },
+  {
+   "op": "compress",
+   "slide": 3,
+   "dropped_bullets": 0
+  },
+  {
+   "op": "set_title",
+   "slide": 4
+  },
+  {
+   "op": "set_claim",
+   "slide": 5
+  },
+  {
+   "op": "move_slide",
+   "from": 5,
+   "to": 3,
+   "source_slide": 6
+  },
+  {
+   "op": "drop_slide",
+   "slide": 7,
+   "source_slide": 8
+  }
+ ],
+ "rejected": [
+  {
+   "op": "set_claim",
+   "slide": 6,
+   "reasons": [
+    "I1 number '37%' not traceable on anchor pages [5]"
+   ],
+   "edit": {
+    "slide": 6,
+    "op": "set_claim",
+    "text": "当前方法无法验证视觉平衡（37% 的案例仍有偏差）。"
+   }
+  }
+ ],
+ "skipped": [],
+ "deck_out_sha256": "92ca01ef188695acb714632f4f4727b8b5d8702e06bee6a1bccd8346d1cdfba1",
+ "slides_after": 7,
+ "evidence_map": {
+  "in": "/app/output/slides_evidence_map.json",
+  "out": "/app/output/slides_v2_evidence_map.json",
+  "kept": 6,
+  "dropped_evidence": 1,
+  "csv": "/app/output/slides_v2_evidence_map.csv"
+ },
+ "versions": "/app/output/versions.json",
+ "example_note": "合成案例的 edit_log.json：applied=7、rejected=1（37% 不在证据页）；路径已脱敏。"
+}
