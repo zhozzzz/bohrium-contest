@@ -39,6 +39,8 @@ def render(plan, rep):
             a("  - ❌ %s" % e)
         for w in rep.get("warnings", []):
             a("  - ⚠️ %s" % w)
+        for s in rep.get("suggestions", []):
+            a("  - 🔧 %s" % s)
     a("")
 
     a("## 1. 假设（可检验 + 否证条件）")

@@ -109,6 +109,11 @@ def main():
     rc = run([os.path.join(HERE, "check_plan.py"), "--plan", plan_path, "--out", check_path] +
              (["--case", case_path] if case_path else []))
     rep = json.load(open(check_path, encoding="utf-8"))
+    try:
+        rep["suggestions"] = planlib.suggest_fixes(plan, cons, rep)
+    except Exception:  # noqa: BLE001
+        rep["suggestions"] = []
+    json.dump(rep, open(check_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if not rep.get("ok"):
         un.append("plan_check FAIL：%d 条硬伤（见 plan_check.json 的 errors）" % len(rep.get("errors", [])))
 
@@ -128,6 +133,7 @@ def main():
                        "budget_cap": st.get("budget_cap"), "time_limit_min": cons.get("time_limit_min"),
                        "n_candidates": len(cons["candidates"]), "best_candidate": (compare or {}).get("best")},
            "conflicts": conflicts,
+           "suggestions": rep.get("suggestions", []),
            "selfcheck": {"plan_check": "PASS" if rep.get("ok") else "FAIL",
                          "errors": rep.get("errors", []), "warnings": rep.get("warnings", [])},
            "uncertainty": un,

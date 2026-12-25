@@ -488,3 +488,44 @@ def rank(case, cons=None):
 
 if __name__ == "__main__":
     print("planlib: normalize_plan / schedule / budget / check / extract_constraints / rank")
+
+
+def suggest_fixes(plan, cons, rep):
+    """把 check 报出的冲突翻译成可执行的修改建议（给"优化"用）。"""
+    cons = cons or {}
+    out = []
+    st = rep.get("stats", {}) if rep else {}
+    tl = cons.get("time_limit_min")
+    if tl is not None and st.get("schedule_total_min", 0) > tl + 1e-9:
+        over = st["schedule_total_min"] - tl
+        steps = sorted(plan.get("steps", []), key=lambda s: -(s.get("duration_min") or 0))
+        cand = ", ".join("%s(%s min)" % (s.get("id"), s.get("duration_min")) for s in steps[:3])
+        out.append("V6 超时 %.0f min（上限 %.0f）：压缩/并行化 %s，或放宽时限" % (over, tl, cand))
+    cap = st.get("budget_cap")
+    if cap is not None and st.get("budget_total", 0) > cap + 1e-9:
+        over = st["budget_total"] - cap
+        mats = sorted(plan.get("materials", []), key=lambda m: -((m.get("qty") or 0) * (m.get("unit_price") or 0)))
+        cand = ", ".join("%s(qty %s×%s)" % (m.get("name"), m.get("qty"), m.get("unit_price")) for m in mats[:3])
+        out.append("V7 超预算 %.2f（上限 %s）：减量/换规格 %s，或追加预算" % (over, cap, cand))
+    for p in plan.get("parameters", []):
+        dom = (cons.get("domains") or {}).get(p.get("name"))
+        sp = p.get("setpoint")
+        if dom and sp is not None:
+            vals = dom if isinstance(dom, list) else (dom.get("values") or dom.get("allowed") or [])
+            nums = [float(x) for x in vals if num(x) is not None]
+            if nums and all(abs(sp - x) > 1e-9 for x in nums):
+                alt = min(nums, key=lambda x: abs(x - sp))
+                out.append("V8 参数 %s=%s 不在允许域 %s → 改到最近的 %s" % (p.get("name"), sp, nums, alt))
+        rng = p.get("range")
+        if rng and len(rng) == 2 and sp is not None:
+            lo, hi = num(rng[0]), num(rng[1])
+            if lo is not None and hi is not None and not (lo - 1e-9 <= sp <= hi + 1e-9):
+                out.append("V8 参数 %s=%s 超出区间 [%s,%s] → 夹到 %s" % (p.get("name"), sp, lo, hi, min(max(sp, lo), hi)))
+    for r in plan.get("risks", []):
+        miss = [f for f in ("signal", "mitigation", "fallback") if not str(r.get(f, "")).strip()]
+        if miss:
+            out.append("V9 风险 %s 缺 %s：补观察信号/处置/替代路径" % (r.get("id") or r.get("mode"), "/".join(miss)))
+    for e in (rep or {}).get("errors", []):
+        if e.startswith("BOOKING"):
+            out.append("排期冲突 %s：换时段或换替代设备" % e)
+    return out
