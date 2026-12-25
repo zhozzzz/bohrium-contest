@@ -2,30 +2,30 @@
  "case_id": "case-synth-01",
  "status": "success",
  "artifacts": {
-  "style": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\style.json",
-  "style_md": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\style.md",
-  "asset_map": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\asset_map.json",
+  "style": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\style.json",
+  "style_md": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\style.md",
+  "asset_map": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\asset_map.json",
   "figures": [
    {
     "id": "F1",
-    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.svg",
-    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F1.png",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F1.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F1.png",
     "mode": "restyle"
    },
    {
     "id": "F2",
-    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.svg",
-    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F2.png",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F2.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F2.png",
     "mode": "restyle"
    },
    {
     "id": "F3",
-    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.svg",
-    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\figures\\F3.png",
+    "svg": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F3.svg",
+    "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F3.png",
     "mode": "author"
    }
   ],
-  "series_report": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\out\\series_report.json"
+  "series_report": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\series_report.json"
  },
  "figures": [
   {
@@ -42,7 +42,9 @@
     "font_fixed": 3,
     "font_size_snapped": 3,
     "stroke_snapped": 2
-   }
+   },
+   "svg": "figures/F1.svg",
+   "png": "figures/F1.png"
   },
   {
    "id": "F2",
@@ -58,7 +60,9 @@
     "font_fixed": 3,
     "font_size_snapped": 3,
     "stroke_snapped": 2
-   }
+   },
+   "svg": "figures/F2.svg",
+   "png": "figures/F2.png"
   },
   {
    "id": "F3",
@@ -72,7 +76,9 @@
    "png_ok": true,
    "changes": {
     "authored": true
-   }
+   },
+   "svg": "figures/F3.svg",
+   "png": "figures/F3.png"
   }
  ],
  "objects": {
@@ -86,10 +92,63 @@
    "F3"
   ]
  },
+ "style": "style.json",
+ "asset_map": "asset_map.json",
+ "preview": [
+  "figures/F1.png",
+  "figures/F2.png",
+  "figures/F3.png"
+ ],
+ "series_report": "series_report.json",
+ "count_check": {
+  "ok": true,
+  "assets": [
+   {
+    "id": "A1",
+    "name": "纳米粒素材",
+    "glyph": "nanoparticle",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   },
+   {
+    "id": "A2",
+    "name": "细胞素材",
+    "glyph": "cell",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   },
+   {
+    "id": "A3",
+    "name": "小鼠素材",
+    "glyph": "mouse",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   }
+  ],
+  "shortfalls": [],
+  "note": "actual_usage=图稿中该素材 glyph 的节点出现次数；required 来自 asset_map.assets[].count（case_brief 抽出的数量要求）；仅数量不足记 warning，不阻断出图。"
+ },
  "selfcheck": {
   "check_series": "PASS",
   "errors": [],
-  "warnings": []
+  "warnings": [],
+  "count_check_ok": true,
+  "required_files_ok": true
  },
  "uncertainty": [],
  "change_log": [
@@ -98,6 +157,246 @@
   "build_series rc=0",
   "check_series rc=0"
  ],
+ "must_keep": {
+  "figure_count": 3,
+  "figures": [
+   {
+    "id": "F1",
+    "mode": "restyle",
+    "n_nodes": 2,
+    "required_labels": [
+     "纳米粒",
+     "DNA"
+    ],
+    "png_ok": true,
+    "svg": "figures/F1.svg",
+    "png": "figures/F1.png"
+   },
+   {
+    "id": "F2",
+    "mode": "restyle",
+    "n_nodes": 2,
+    "required_labels": [
+     "细胞",
+     "纳米粒"
+    ],
+    "png_ok": true,
+    "svg": "figures/F2.svg",
+    "png": "figures/F2.png"
+   },
+   {
+    "id": "F3",
+    "mode": "author",
+    "n_nodes": 3,
+    "required_labels": [
+     "小鼠",
+     "纳米粒",
+     "细胞"
+    ],
+    "png_ok": true,
+    "svg": "figures/F3.svg",
+    "png": "figures/F3.png"
+   }
+  ],
+  "required_labels_preserved": true,
+  "restyle_text_unchanged": true,
+  "author_node_counts_match": true,
+  "check_series_ok": true,
+  "count_check_ok": true,
+  "count_shortfalls": 0,
+  "assets_total": 3,
+  "assets_mapped": 3,
+  "unmapped_assets": [],
+  "png_ok": 3,
+  "style": {
+   "font_family": "Arial, Helvetica, 'DejaVu Sans', sans-serif",
+   "palette": [
+    "#0072B2",
+    "#E69F00",
+    "#009E73",
+    "#D55E00",
+    "#CC79A7",
+    "#56B4E9",
+    "#F0E442",
+    "#333333"
+   ],
+   "stroke_ladder": [
+    0.75,
+    1.0,
+    1.5,
+    2.25,
+    3.0
+   ]
+  },
+  "required_files_ok": true,
+  "required_files": [
+   "style.json",
+   "asset_map.json",
+   "result.json"
+  ],
+  "missing_required_files": []
+ },
+ "required_files": [
+  "style.json",
+  "asset_map.json",
+  "result.json"
+ ],
+ "missing_required_files": [],
+ "sources": {
+  "case": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\case.json",
+   "sha256": "e278a43727b7b04a5de42dc6cd38f1eb9d486ab071491bbbea5568c8fd22478d"
+  },
+  "task": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\task.md",
+   "sha256": "ffaf92c987914f7ea84912eae2eaf285e67f7ef2142a183a8eb4e80d1440c1a6"
+  },
+  "case_brief": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\work\\case_brief.json",
+   "sha256": "237eeddb952f4e7bfaaad8e233a9fe810cab07b02c9dfbbf2ec809e3b2c44894"
+  },
+  "figures_spec": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\work\\figures_spec.json",
+   "sha256": "f941e82e9ffa1c91f01614ac487b896ad0a56dd3b487f2fb47545dc3798d5735"
+  },
+  "style": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\style.json",
+   "sha256": "0a4a5a68e2b3c0e3e775241cb243b0d92fa1b815927dcf7b848a62e7aa7abcba"
+  },
+  "asset_map": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\asset_map.json",
+   "sha256": "16fbf96bb57ad21096f1aaf746afc5990d1278c3546b6fe9a54f010a8692968c"
+  },
+  "series_build": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\series_build.json",
+   "sha256": "3fc8092fa3bb3c4fa9ea12525f07c707f6fb4deb97e276555fef67702b583d51"
+  },
+  "series_report": {
+   "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\series_report.json",
+   "sha256": "7a2ad330561059baf7c804eed4ba5a1a36d8babe320ff5ac1e4ea29b2a957158"
+  },
+  "input_figures": [
+   {
+    "id": "F1",
+    "mode": "restyle",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F1.svg",
+    "sha256": "d5325d0f62852275cd2eb6e6427576cf3a84939a1fa855f4109d1df460cdbac6"
+   },
+   {
+    "id": "F2",
+    "mode": "restyle",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\figures\\F2.svg",
+    "sha256": "5e4e17ac8a66082c1cefa19a8a919b2ae9cf99003c175f0a9d47f303c3e64664"
+   },
+   {
+    "id": "F3",
+    "mode": "author"
+   }
+  ],
+  "input_assets": [
+   {
+    "id": "A1",
+    "object": "纳米粒",
+    "required_count": null,
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\assets\\nanoparticle.svg",
+    "sha256": null,
+    "missing": true
+   },
+   {
+    "id": "A2",
+    "object": "细胞",
+    "required_count": null,
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\assets\\cell.svg",
+    "sha256": null,
+    "missing": true
+   },
+   {
+    "id": "A3",
+    "object": "小鼠",
+    "required_count": null,
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\work\\case_synth\\assets\\mouse.svg",
+    "sha256": null,
+    "missing": true
+   }
+  ],
+  "output_figures": [
+   {
+    "id": "F1",
+    "svg": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F1.svg",
+     "sha256": "07de30013e498c6ebe6d854a8ef29fd20a2114546297d7bc1f4eeabeddab4fcf"
+    },
+    "png": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F1.png",
+     "sha256": "ed393577301c68d7f75f14289d3b3639faf51ad7dff698c916910bbd54d5c603"
+    }
+   },
+   {
+    "id": "F2",
+    "svg": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F2.svg",
+     "sha256": "437aa1f7c5b491293c16769fb55ad8deb330c905ce588e9f36227284c6d9aa4a"
+    },
+    "png": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F2.png",
+     "sha256": "404fe2faeceac2598f095dd6e7fd29bd8af7e5fdd1d79a08df97b8980fe251a0"
+    }
+   },
+   {
+    "id": "F3",
+    "svg": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F3.svg",
+     "sha256": "dd105a4507e8b174299d952aff901913f1855af75f1e7ecd155ab16d394abb78"
+    },
+    "png": {
+     "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate_tests\\final_case_synth\\out\\figures\\F3.png",
+     "sha256": "630c220a138a3f3d3ab90e5d185a1be64e27cc91996815de77e3ffd9aca64662"
+    }
+   }
+  ],
+  "scripts": [
+   {
+    "name": "case_brief.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\case_brief.py",
+    "sha256": "91de8589cece9930a4e7ef4e7e4395290987460eac920366889ac9c0a7214d51"
+   },
+   {
+    "name": "style.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\style.py",
+    "sha256": "c6715c547e280a898fab4ad56bee4e444d44601da4993d121d2ee3b6fe558b9f"
+   },
+   {
+    "name": "glyphs.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\glyphs.py",
+    "sha256": "84716ae568f10c35b367f66070412a0719eda32a72abbf50cab2a0f68461d8aa"
+   },
+   {
+    "name": "build_series.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\build_series.py",
+    "sha256": "10c5229d0d2c3b77a90f5bac2368a1d498ed450ee6ec19ea0284546037f77bcc"
+   },
+   {
+    "name": "svg_preview.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\svg_preview.py",
+    "sha256": "9fe8664a107f8eb1562797c0e0584845e6036c1115dbf49fb270beeb1d8a7f50"
+   },
+   {
+    "name": "check_series.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\check_series.py",
+    "sha256": "369fabc509f1e01491669746e79b5491d2fe82ed01732ea13598d3448b5eaed4"
+   },
+   {
+    "name": "run_all.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\run_all.py",
+    "sha256": "1a7832e85297abde0797d9130f0d094e100d1c93986654e642e00e3158a878cb"
+   },
+   {
+    "name": "serieslib.py",
+    "path": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-c6011c12\\v2_candidate\\scripts\\serieslib.py",
+    "sha256": "41fb3147b60b5f31c67da2c090dfc91c9e07046098497fe5dce131b3c67c4dc2"
+   }
+  ]
+ },
  "output_contract": {
   "required_files": [
    "style.json",
@@ -107,10 +406,5 @@
   "figures": "SVG（可编辑）+ PNG 预览",
   "must_keep": "原图文本与节点数"
  },
- "required_files": [
-  "style.json",
-  "asset_map.json",
-  "result.json"
- ],
- "must_keep": "原图文本与节点数"
+ "output_contract_notes": {}
 }

@@ -2,10 +2,55 @@
  "ok": true,
  "errors": [],
  "warnings": [],
+ "count_check": {
+  "ok": true,
+  "assets": [
+   {
+    "id": "A1",
+    "name": "纳米粒素材",
+    "glyph": "nanoparticle",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   },
+   {
+    "id": "A2",
+    "name": "细胞素材",
+    "glyph": "cell",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   },
+   {
+    "id": "A3",
+    "name": "小鼠素材",
+    "glyph": "mouse",
+    "required": null,
+    "actual_usage": 1,
+    "actual_figures": 1,
+    "mapped": true,
+    "status": "not_specified",
+    "ok": true,
+    "message": "未给出数量要求"
+   }
+  ],
+  "shortfalls": [],
+  "note": "actual_usage=图稿中该素材 glyph 的节点出现次数；required 来自 asset_map.assets[].count（case_brief 抽出的数量要求）；仅数量不足记 warning，不阻断出图。"
+ },
  "stats": {
   "assets_total": 3,
   "assets_mapped": 3,
   "objects": 3,
+  "assets_count_checked": 3,
+  "assets_count_shortfall": 0,
   "figures": 3,
   "objects_checked": 3,
   "modes": [

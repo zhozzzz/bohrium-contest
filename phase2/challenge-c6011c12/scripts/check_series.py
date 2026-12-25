@@ -12,7 +12,8 @@
   S5 画法统一：同一 data-object 在所有图里的 glyph 内部标记完全一致（去掉 translate），且 data-glyph 相同
   S6 内容保留：required_labels 全部出现在 <text> 里；author 图的节点数 == spec.node_count（若给出）
   S7 restyle 文本未改：文本多重集 == 输入 SVG 的文本多重集
-  S8 素材映射：asset_map.json 存在；每个素材 mapped=true（否则 warning 并列 unmapped）
+  S8 素材映射+数量：asset_map.json 存在；每个素材 mapped=true（否则 warning 并列 unmapped）；
+     同时输出 count_check 对照 asset_map.assets[].count 与实际 glyph 节点使用数；数量不足只记 warning，不阻断出图
   S9 可编辑：SVG 含 <text>（不转曲），不含 <image> 栅格
   S10 配置文件齐全：style.json / series_build.json / asset_map.json
 
@@ -160,6 +161,8 @@ def main():
         errors.append("S1 series_build.json lists no figures")
 
     # S8 asset map
+    count_check = {"ok": True, "assets": [], "shortfalls": [],
+                   "note": "actual_usage=图稿中该素材 glyph 的节点出现次数；required 来自 asset_map.assets[].count（case_brief 抽出的数量要求）；仅数量不足记 warning，不阻断出图。"}
     amap_path = os.path.join(args.out, "asset_map.json")
     if not os.path.exists(amap_path):
         errors.append("S8 asset_map.json missing")
@@ -171,6 +174,59 @@ def main():
         stats["assets_total"] = len(amap.get("assets", []))
         stats["assets_mapped"] = sum(1 for a in amap.get("assets", []) if a.get("mapped"))
         stats["objects"] = len(amap.get("objects", {}))
+        # v2_candidate 新增：素材数量核对（缺失的数量要求记 warning；不阻断 status/出图）
+        def _required_count(v):
+            if v is None or v == "":
+                return None
+            if isinstance(v, bool):
+                return None
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, dict):
+                for k in ("min", "count", "required", "value", "minimum"):
+                    if k in v:
+                        r = _required_count(v[k])
+                        if r is not None:
+                            return r
+                return None
+            if isinstance(v, str):
+                m = re.search(r"-?\d+(?:\.\d+)?", v)
+                if m:
+                    try:
+                        return float(m.group(0))
+                    except ValueError:
+                        return None
+            return None
+
+        objects = amap.get("objects", {}) or {}
+        shortfalls = []
+        for a in amap.get("assets", []) or []:
+            glyph = a.get("glyph") or a.get("object")
+            obj = objects.get(glyph, {}) or {}
+            actual_usage = len(obj.get("nodes", []) or [])
+            actual_figures = len(obj.get("figures", []) or []) or len(a.get("used_in_figures", []) or [])
+            required = _required_count(a.get("count"))
+            rec = {"id": a.get("id"), "name": a.get("name"), "glyph": glyph,
+                   "required": required, "actual_usage": actual_usage,
+                   "actual_figures": actual_figures, "mapped": bool(a.get("mapped"))}
+            if required is None:
+                rec.update({"status": "not_specified", "ok": True, "message": "未给出数量要求"})
+            elif actual_usage < required:
+                rec.update({"status": "shortfall", "ok": False,
+                            "message": "数量不足：要求 %g，实际节点/素材落实 %d" % (required, actual_usage)})
+                warnings.append("S8 asset %s (%s) count shortfall: required %g, actual usage %d" % (
+                    a.get("id"), glyph, required, actual_usage))
+                shortfalls.append(rec)
+            elif actual_usage > required:
+                rec.update({"status": "overage", "ok": True,
+                            "message": "实际节点数 %d 多于要求 %g（不阻断；请人工确认是否允许额外重复）" % (actual_usage, required)})
+            else:
+                rec.update({"status": "ok", "ok": True, "message": "数量一致"})
+            count_check["assets"].append(rec)
+        count_check["shortfalls"] = shortfalls
+        count_check["ok"] = len(shortfalls) == 0
+        stats["assets_count_checked"] = len(count_check["assets"])
+        stats["assets_count_shortfall"] = len(shortfalls)
 
     # S10 config files
     for f in ("style.json", "series_build.json", "asset_map.json"):
@@ -180,7 +236,8 @@ def main():
     stats.update({"figures": len(fig_meta), "objects_checked": len(glyph_seen),
                   "modes": sorted({m.get("mode") for m in fig_meta.values()}),
                   "png_ok": sum(1 for m in fig_meta.values() if m.get("png_ok"))})
-    rep = {"ok": len(errors) == 0, "errors": errors, "warnings": warnings, "stats": stats}
+    rep = {"ok": len(errors) == 0, "errors": errors, "warnings": warnings,
+           "count_check": count_check, "stats": stats}
     out = args.report or os.path.join(args.out, "series_report.json")
     sl.write_json(out, rep)
     print("check_series: %s | errors=%d warnings=%d figures=%d objects=%d png_ok=%d/%d"

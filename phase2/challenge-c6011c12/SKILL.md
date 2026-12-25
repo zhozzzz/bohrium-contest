@@ -109,7 +109,7 @@ python $SKILL/scripts/check_series.py --out /app/output --spec /app/work/figures
 | S5 | 画法统一 | 同一 `data-object` 在所有图里 `data-glyph` 与 glyph 内部标记完全一致 |
 | S6 | 内容保留 | `required_labels` 全部出现在 `<text>`；author 图节点数 == `node_count` |
 | S7 | restyle 文本未改 | 文本多重集 == 输入 SVG 文本多重集 |
-| S8 | 素材映射 | `asset_map.json` 存在；未映射素材列 warning |
+| S8 | 素材映射/数量 | `asset_map.json` 存在；未映射素材列 warning；**count_check 对照 case 的 `count` 与图稿实际使用数，数量不足记 warning/uncertainty，不阻断出图** |
 | S9 | 可编辑 | 含 `<text>`、不含 `<image>`（含栅格只 warning） |
 | S10 | 配置齐全 | `style.json` / `series_build.json` / `asset_map.json` |
 
@@ -127,13 +127,14 @@ python $SKILL/scripts/check_series.py --out /app/output --spec /app/work/figures
 | 文本里有 CJK | 预览用系统 CJK 字体（msyh/simhei/Noto/文泉驿）；找不到时用默认字体（可能出现方块，仅影响 PNG 预览，SVG 不缺字） |
 | 需要"生图模型" | 可选：用 harness 的生图工具做纹理/背景素材放 `/app/output/assets/`；**图稿本体仍用可编辑 SVG**（生成模型是栅格，无法保证逐字标签与节点数不变）；若 case 明确要求图像模型出图，则在其 prompt 里嵌入 `style.json` 的角色色与构图，并把结果一并交付，同时说明 SVG 为准 |
 | 需要多轮替换图稿 | 保持 `style.json` 与 `color_map` 不变，只改 `figures_spec.json` 重新跑 `build_series.py`，新图自动沿用既有风格 |
-| 输出契约字段不熟 | `run_all.py` 已把 `case.json.output_contract` 镜像进 `result.json` |
+| 输出契约字段不熟 | `output_contract` 原样保留；顶层只填真实产物/真实值（`figures`/`asset_map`/`preview`/`style`/`series_report`/`count_check`）；`required_files` 逐项检查/复制、写 `missing_required_files`；`must_keep` 结构化；未知键 `null`+notes，不再镜像说明串 |
 
 ## 6. 交付清单
 
 `style.json`（含 `color_map`）、`style.md`、`asset_map.json`、`figures/<id>.svg`、`figures/<id>.png`、
 `series_build.json`（每图模式/节点数/改动计数/png 状态）、`series_report.json`、`result.json`
-（case_id / status / artifacts / figures / objects / selfcheck / uncertainty / change_log）。
+（case_id / status / artifacts / figures / objects / count_check / selfcheck / uncertainty / change_log /
+required_files / missing_required_files / must_keep / sources）。
 
 ## 7. 自查清单
 
@@ -143,4 +144,5 @@ python $SKILL/scripts/check_series.py --out /app/output --spec /app/work/figures
 - [ ] author 新图的 `node_count` 与 `required_labels` 都对上了吗？
 - [ ] `asset_map.json` 里每个素材都映射到对象并列出所在图了吗？
 - [ ] SVG 是文本可编辑（`<text>`）、没有塞 `<image>`？PNG 预览都有？
-- [ ] `check_series.json` `ok=true`？`result.json` 有 case_id / status / uncertainty？
+- [ ] `check_series` PASS？`count_check` 是否如实写出（数量不足是 warning，不阻断出图）？
+- [ ] `result.json` 有 case_id / status / count_check / uncertainty / sources，且顶层没有契约说明串？

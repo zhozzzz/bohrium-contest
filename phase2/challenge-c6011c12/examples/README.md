@@ -32,8 +32,8 @@ run_all: status=success figures=3
 | `example_asset_map.json` | 素材 → 对象 → glyph → 出现在哪些图的哪些节点 |
 | `example_series_build.json` | 每张图的模式、节点数、文本标签、改动计数（colors_mapped / font_fixed / font_size_snapped / stroke_snapped）、PNG 状态 |
 | `example_F3_authored.svg` | author 模式生成的 F3 可编辑 SVG（`data-object` / `data-glyph` 留痕） |
-| `example_series_report.json` | `check_series.py` 的复核结果（`ok: true`，assets 3/3 mapped，png_ok 3/3） |
-| `example_result.json` | `run_all.py` 写出的 `result.json`（示意） |
+| `example_series_report.json` | `check_series.py` 的复核结果（`ok: true`，assets 3/3 mapped，png_ok 3/3，含 `count_check`） |
+| `example_result.json` | `run_all.py` 写出的 `result.json`（示意；含 required_files/must_keep/sources/count_check 的 v2_candidate 结构） |
 
 ## 这套合成案例里发生了什么
 

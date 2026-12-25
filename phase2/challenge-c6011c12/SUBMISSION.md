@@ -29,7 +29,7 @@
 | `build_series.py` | 两种模式：**restyle**（已有 SVG：颜色经持久 `color_map` 同色同 token、无彩色归 line/neutral、白黑归 bg/text；字体换栈；字号/线宽吸附阶梯；补根字体；文本不动）与 **author**（按 spec 的节点/边/标签/方向自动布局或用给定 x,y，调 glyph 库；支持 arrow / inhibit（T 形）/ dashed 边；panel 标号、标题、标签、边标签） |
 | `svg_preview.py` | SVG 子集 → PNG 预览（rect/circle/ellipse/line/polyline/polygon/text、translate；CJK 字体自动找 msyh/simhei/Noto/文泉驿）；失败返回 note 不中断 |
 | `check_series.py` | 独立复核 S1–S10（见下） |
-| `run_all.py` | 一条命令：brief → style → build → check → `result.json`（镜像 `output_contract`） |
+| `run_all.py` | 一条命令：brief → style → build → check → `result.json`（`output_contract` 原样保留；顶层只填真实产物/真实值；required_files 校验/复制；must_keep 结构化；count_check/sources；未知键 null+notes） |
 | `serieslib.py` | 颜色解析/亮度/最近色、SVG 转义、JSON 读写（utf-8-sig 容忍） |
 
 **规则（怎么保证"统一"与"可复用"）**
@@ -39,6 +39,8 @@
 3. **同色同映射**：restyle 的 `color_map` 持久化到 `style.json`，跨图同色必得同 token；彩色按"最近且未占用的调色板槽"分配，中性色不占彩色槽。
 4. **文本不动 / 可编辑**：标签保留 `<text>`，不转曲、不塞 `<image>`；restyle 的文本多重集与输入完全一致（S7）。
 5. **可复用**：新增/替换图稿只需改 `figures_spec.json` 或加一个 glyph，重跑 `build_series.py` 即沿用已确认的素材与样式；`asset_map.json` 记录素材→对象→glyph→所在图与节点。
+6. **结果契约真值**：`output_contract` 原样保留，但顶层不再抄说明串；`figures`/`asset_map`/`preview`/`style`/`series_report`/`count_check` 填真实产物；`required_files` 逐项检查并复制非默认名；`must_keep` 结构化；`sources` 记录输入/输出/脚本。
+7. **素材数量核对**：`count_check` 对照 case 的 `count` 与图稿实际使用数；数量不足记 warning/uncertainty，**不阻断出图、不改 success**（避免丢掉 75.75 已有分）。
 
 **用法**
 
@@ -51,10 +53,10 @@ python scripts/run_all.py --input /input --out /app/output --work /app/work
 ```
 
 **产物**：`style.json`（含 `color_map`）、`style.md`、`asset_map.json`、`figures/<id>.svg`、`figures/<id>.png`、`series_build.json`、
-`series_report.json`、`result.json`。
+`series_report.json`、`result.json`（含 required_files/missing_required_files/must_keep/sources/count_check）。
 
 **复核（`check_series.py`）**：S1 交付件｜S2 调色板合规｜S3 字体统一｜S4 线宽合规｜S5 同对象 glyph 一致｜S6 内容保留（标签、节点数）｜
-S7 restyle 文本未改｜S8 素材映射｜S9 可编辑 SVG｜S10 配置齐全。
+S7 restyle 文本未改｜S8 素材映射 + count_check（数量不足 warning）｜S9 可编辑 SVG｜S10 配置齐全。
 
 **关于"调用生图模型"**：图稿本体走可编辑 SVG（生成模型是栅格输出，无法保证逐字标签与节点数不变——而这正是评分点"需要保留的内容完整准确"）。
 若 harness 提供生图工具，建议只用于纹理/背景素材（放 `/app/output/assets/`），或在案例明确要求图像模型时把 `style.json` 的角色色/构图写进 prompt，
@@ -79,6 +81,18 @@ run_all: status=success
 - 画法统一：F3 三个对象分别归一为 mouse / nanoparticle / cell；`asset_map` 3/3 素材已映射（纳米粒、细胞、小鼠），`objects` 3 个。
 - `color_map`：`#FF00FF→#CC79A7`、`#00FF00→#009E73`、`#1E90FF→#56B4E9`、`#87CEEB→#0072B2`、`#FFA500→#E69F00`、`#FFD700→#F0E442`；`#444444` 等无彩色归 `roles.line`。
 - PNG 预览 3/3 由 `svg_preview.py` 生成（含 CJK 标签渲染）；`check_series` 的 10 项全过。
+
+**v2_candidate 回归/两处低风险增强（本地合成，不是官方分数）**：
+
+- 与 75.75 基线（当前 `submission` 拷贝）比较：F1/F2/F3 的 SVG、PNG、`style.json`、`asset_map.json` 逐字节相同；
+  `check_series` 均 `PASS`（errors=0），`series_build.json` 仅输出目录路径不同。
+- 无 `count` 要求时：`count_check.ok=true`；把 A1 的 `count` 设为 3 后：`count_check.ok=false`、
+  warning `S8 asset A1 (nanoparticle) count shortfall: required 3, actual usage 1`、写入 `result.json.uncertainty`；
+  **status 仍 success，3 张图照常生成**（这是有意的：不因计数不足阻断出图）。
+- 自定义契约（`required_files` = `style_custom.json`/`asset_custom.json`/`quality_report.json`/`figures/F1.svg`/`result.json`，
+  含 `deck`/`preview`/`asset_map`/`style`/`must_keep`/未知键）：5/5 required 存在、0 missing；顶层无说明串；
+  `deck` 映射为真实 `figures` 列表、`unknown_key=null` + `output_contract_notes`；缺 `missing_thing.json` 的副本
+  `status=partial`、rc=6、`missing_required_files=["missing_thing.json"]`（仍出图）。
 
 **限制（本地验证的边界）**：输入 SVG 的 path 曲线/渐变/滤镜会保留但预览栅格器不重绘（`<image>` 计 warning）；无 Pillow 时只出 SVG（`png_ok=false` 写入 `result.json.uncertainty`）；
 对象名表未覆盖的新对象归 `unknown` 并在 `uncertainty` 提示补 glyph；author 模式只按给定节点/标签/方向作图，不推断缺失标签。
