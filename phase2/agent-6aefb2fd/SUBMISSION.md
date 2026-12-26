@@ -1,4 +1,4 @@
-﻿# SUBMISSION｜多步骤科研数据分析 Skill（data-analysis-flow，v3）
+﻿# SUBMISSION｜多步骤科研数据分析 Skill（data-analysis-flow，v4）
 
 ## 好任务
 
@@ -60,3 +60,22 @@
 | **F3 内嵌 SQL 查询**（`read_sqlite`） | case 内嵌 `queries` 只留 `rows[:200]` 前 200 行、不落文件、无 `n_rows`（>200 行会报 200） | 与 `--sql-file` 路线对齐：`n_rows` 记真实行数、完整结果写 `query_results/<qid>.csv`、`rows` 预览仍截 200 行；SQL 报错仍写 `error` 不崩 |
 
 **本地合成自测（全部非官方数据、非官方分数）**：Concrete 1030 有表头不变（字段/行数/相关/OLS/分组数值与改前逐项一致）；Iris 无表头 150 行全保留、列名不再出现数字串、`species` 被当分组变量（带模拟 README 列名时用真名）；Wine 无表头 178 行全保留、`class` 判 categorical、OLS 因变量不再是 `"2.38"`；`.data` + 干扰 `.names`/字典可读且不误判；15 键契约探测全部指向真实文件/列表、顶层无说明串；内嵌查询 500 行落盘 500 行、`n_rows=500`、预览 200 行，坏 SQL 记 `error`；带 `answers.json` 的 Concrete 与 SQLite 例 `check_output` PASS；原 6 项边界用例不回归。脚本/测试数据在本地 `diag`，不在包内。
+
+## v4 修订（按 68 分最佳版 v3.3 的三个方向：规则一致性审计、明细进检验、代码与版本交付）
+
+| 能力 | 改前（v3.3，最佳 68） | 改后（v4） |
+|---|---|---|
+| **显式清洗规则优先 + 声明=执行审计** | `case.json` 写了清洗口径也会被默认 R1–R6 覆盖（默认去重、>40% 丢列、中位数/众数填补、IQR 1.5 只标记）；`rules.json` 只有动作，无规则来源，无「声明 vs 实际」核对 | `case_clean_spec` 读 `cleaning`/`cleaning_rules`/`rules`/顶层 `missing`/`outliers`/`dedup`（白名单：`missing.strategy=listwise/none/median/mean`、`missing.drop_threshold`、`dedup:false`、`outliers.k`/`action=flag|drop`），`clean_table(..., spec)` 按声明执行；`rules.json` 每条规则记 `source`（case/default）+ `params` + `effective_params` + `declared_from_case`；`result.json.selfcheck.rule_consistency` 逐项比对并给 `ok`；未识别键写进 `uncertainty` 不崩、不改默认行为 |
+| **SQL 明细可进统计分析（`--analysis-csv`）** | SQL 结果只进 `queries`/`query_results` 供描述引用，不进画像/相关/分组检验/OLS——「组间是否有显著差异」类问题拿不到 p 值 | `run_analysis.py --analysis-csv <行级明细 CSV>`（可给相对 `--out` 的 `query_results/<id>.csv`）：明细表成为主分析表（`rows_raw` 变为明细行数），跑画像、Pearson/Spearman、ANOVA/Welch/Kruskal+Holm、OLS；`result.json.analysis_csv` 记来源；SKILL 第 3 步给出「行级 JOIN SQL → `--analysis-csv` → 用检验数字作答」的可操作步骤 |
+| **代码/版本交付与可复跑** | 只写 `evidence.code = scripts/run_analysis.py` 与 sha256；`/app/output` 里没有实际执行的脚本，别人难以复算 | 每次运行把实际执行的 `run_analysis.py`/`analysis_kit.py`/`check_output.py` 快照到 `/app/output/code/`；`result.json.artifacts.code_dir`/`code_files` 指向真实文件，`result.json.reproduce` 给可复跑命令行、Python 版本、依赖声明、脚本 sha256；`check_output.py` 核对 `code_dir` 下两个核心脚本存在 |
+
+**本地合成 A/B（v3.3 备份包 vs v4，同一输入、非官方数据、非官方分数；测试脚本在本地 `diag\v4_tests`，不在包内）**
+
+| 夹具 | v3.3（68 分版） | v4 |
+|---|---|---|
+| 显式规则例：72 行（12 条完全重复 + 5 行含缺失 + 1 个强离群），`case.json` 写 `"dedup": false` + `"missing":{"strategy":"listwise"}` + `"outliers":{"k":3.0,"action":"flag"}` | `clean_rows` 62 行（默认去重删 12 行、其余中位数填补，**与声明不符**）；`rules.json` 无 `source`、无一致性核对字段 | `clean_rows` **67 行**（72 − 5 行含缺失，重复行保留）；`rules.json` 三条规则 `source=case`；`selfcheck.rule_consistency.ok=true`（3/3 match）；k=3.0 时离群值只标记不删除；`uncertainty` 与报告局限按**实际生效参数**动态生成（listwise 下不再出现「中位数填补」「IQR 1.5」字样，`R5_missing.params` 标 `not_applied_listwise`） |
+| SQLite 明细例：DSH 盲测同构 `plant_lab.db`，行级 JOIN 明细 240 行（`salt_level` 3 组） | `groups` **0 条**、`salt_level` 分组检验 0（只有描述性汇总，无 p 值） | `--analysis-csv` 后 `rows_raw=240, cols_raw=6`；`salt_level` 分组 **k=3**、ANOVA **F=1748.75**、**p=1.25e-142**、**Holm p=8.77e-142**；写 `answers.json` 后 `check_output` PASS |
+| 代码与版本 | `output` 无 `code/`、`result.json` 无 `reproduce` | `output/code/` 3 个脚本（sha256 与包内一致）；`artifacts.code_dir/code_files` 真实存在；`reproduce` 含命令、Python 3.12.14、依赖、3 个脚本 sha256 |
+| 未识别显式规则（`missing.strategy=magic`、`outliers.method=zscore`） | 忽略 | rc=0 不崩；`uncertainty` 写「未识别项（已忽略并用默认参数）」；`rule_consistency.ok=false`、`unrecognized` 列出键 |
+
+回归：Concrete 1030×9、Iris `.data`+`.names` 150 行与分组检验、Wine 178 行、契约 15 键、内嵌 SQL 500 行、DSH 两盲测输入（未作答 `check_output` FAIL / 带 answers PASS）、6 项边界用例全部与 v3.3 一致；新增只改变 `rules.json`/`result.json.selfcheck`/`reproduce`/`code/` 与 `--analysis-csv` 路径，默认清洗行为与原统计口径不变。

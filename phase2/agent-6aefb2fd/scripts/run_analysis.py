@@ -16,6 +16,8 @@ import argparse
 import csv
 import json
 import os
+import platform
+import shutil
 import sys
 import traceback
 
@@ -257,7 +259,7 @@ def run(args):
                         tables.append({"name": "%s:%s" % (os.path.basename(path), nm), "fields": tb["fields"], "rows": tb["rows"], "kind": "sqlite"})
                     continue
                 if flds:
-                    tables.append({"name": os.path.basename(path), "fields": flds, "rows": rows, "kind": kind})
+                    tables.append({"name": os.path.basename(path), "fields": flds, "rows": rows, "kind": kind, "path": path})
             except Exception as e:  # noqa: BLE001
                 un.append("读取 %s 失败：%s: %s" % (os.path.basename(path), type(e).__name__, e))
                 log.append("读取失败 %s: %s" % (path, e))
@@ -276,8 +278,29 @@ def run(args):
                 un.append("--sql-file 执行失败：%s: %s" % (type(e).__name__, e))
         elif sqlf and os.path.exists(sqlf) and not sqlite_paths:
             un.append("给了 --sql-file 但输入里没有 SQLite 库，SQL 未执行")
-        # 选主表：行数最多的表
-        tables.sort(key=lambda t: -len(t["rows"]))
+        # v4：--analysis-csv 把行级明细 CSV（如 query_results/<明细查询>.csv）作为主分析表纳入画像/相关/分组检验/OLS
+        if args.analysis_csv:
+            ap0 = args.analysis_csv
+            cands = [ap0, os.path.join(workdir, ap0), os.path.join(outdir, ap0),
+                     os.path.join(outdir, "query_results", os.path.basename(ap0))]
+            found = next((c for c in cands if c and os.path.exists(c)), "")
+            if found:
+                try:
+                    af, arows = K.read_csv(found)
+                    if af:
+                        tables.append({"name": os.path.basename(found), "fields": af, "rows": arows,
+                                       "kind": "analysis_csv", "path": found, "pinned": True})
+                        log.append("分析者指定 --analysis-csv %s：%d 行 × %d 列，作为主分析表进入画像/相关/分组检验/OLS（列：%s）" % (
+                            os.path.basename(found), len(arows), len(af), ", ".join(str(x) for x in af[:14])))
+                        info["analysis_csv"] = os.path.basename(found)
+                    else:
+                        un.append("--analysis-csv 指定的文件没有可读表头/数据：%s" % os.path.basename(found))
+                except Exception as e:  # noqa: BLE001
+                    un.append("--analysis-csv 读取失败：%s: %s" % (os.path.basename(found), e))
+            else:
+                un.append("--analysis-csv 指定的文件不存在：%s（可给绝对路径，或相对 --out/--work 的路径）" % ap0)
+        # 选主表：--analysis-csv 指定的优先；否则行数最多的表
+        tables.sort(key=lambda t: (0 if t.get("pinned") else 1, -len(t["rows"])))
         info["tables"] = [{"name": t["name"], "rows": len(t["rows"]), "cols": len(t["fields"])} for t in tables]
         if not tables:
             status = "partial"
@@ -298,9 +321,9 @@ def run(args):
         types = K.infer_types(fields, rows, force_group=group_cols)
         prof = K.profile(fields, rows, types)
         info["profile_before"] = prof
+        main_path = main.get("path") or next((p for _k, p in files if os.path.basename(p) == main["name"]), "")
         info["data_files"].append({"rel": main["name"], "rows": len(rows), "cols": len(fields),
-                                   "sha": K.sha256_file([p for k, p in files if os.path.basename(p) == main["name"]][0])
-                                   if any(os.path.basename(p) == main["name"] for _, p in files) else "NA"})
+                                   "sha": K.sha256_file(main_path) if main_path and os.path.exists(main_path) else "NA"})
         targets = _case_targets(case, fields, questions)
         for tg in _split(args.target):
             m = tg if tg in fields else K.match_field(tg, fields)
@@ -312,8 +335,17 @@ def run(args):
         log.append("主表 %s：%d 行 × %d 列；分组列 %s；目标列 %s；类型 %s" % (
             main["name"], len(rows), len(fields), group_cols or "（自动）", targets or "（自动）", json.dumps(types, ensure_ascii=False)))
 
-        cfields, crows, ctypes, log_c, imputed, outliers, dropped = K.clean_table(fields, rows, types)
-        info.update({"clean_log": log_c, "imputed": imputed, "outliers": outliers, "dropped": dropped})
+        clean_spec = K.case_clean_spec(case)
+        cfields, crows, ctypes, log_c, imputed, outliers, dropped = K.clean_table(fields, rows, types, spec=clean_spec)
+        rc = K.rule_consistency(log_c, clean_spec)
+        info.update({"clean_log": log_c, "imputed": imputed, "outliers": outliers, "dropped": dropped,
+                     "clean_spec": clean_spec, "rule_consistency": rc})
+        if clean_spec.get("explicit"):
+            log.append("清洗规则（case.json 显式）：%s" % "; ".join("%s=%s" % (x["field"], x["value"]) for x in clean_spec["explicit"]))
+        log.append("清洗规则来源：case 显式 %d 项，默认 %d 项；rule_consistency.ok=%s" % (
+            len(clean_spec.get("explicit") or []), len(rc.get("defaults_used") or []), rc.get("ok")))
+        for u0 in clean_spec.get("unrecognized") or []:
+            un.append("case.json 清洗规则有未识别项（已忽略并用默认参数）：%s" % u0)
         info["profile_after"] = K.profile(cfields, crows, ctypes)
         log += ["清洗：%s" % e["rule"] for e in log_c]
         # v3.1 清洗塌缩兜底闸：空表 / 有效列 0 / 输入 ≥50 行但清洗后掉到 <20% → 强制 partial + uncertainty
@@ -391,8 +423,9 @@ def run(args):
                 status = "partial"  # v3.2：有 questions 但还没有非空 answers → 底座写 partial（作答应由 Agent 亲手写）
 
         # 不确定性条目
-        un.append("缺失值处理：数值列中位数填补并加 flag_missing_* 标记列（会低估方差），类别列众数填补；缺失 >40% 的列整列丢弃。填补敏感性对照见报告 4.5 与 stats.json 的 sensitivity。")
-        un.append("异常值按 IQR 1.5 规则只标记（flag_outlier_*）不删除；是否剔除由分析者决定。")
+        _cw = K.clean_wording(info.get("clean_spec") or {})
+        un.append(_cw["missing"])
+        un.append(_cw["outlier"])
         un.append("分组检验同时给原始 p 与 Holm–Bonferroni 校正 p（是否显著按校正后判断）；相关检验只报原始 p（未做多重比较校正）；相关不等于因果。")
         if stats.get("regression"):
             un.append("回归为 OLS（因变量 = %s，自动挑选或 case 指定），未做共线性诊断/残差正态检验；系数解释需谨慎。" % stats["regression"].get("y"))
@@ -415,8 +448,14 @@ def run(args):
         p_clean = os.path.join(outdir, "clean_rows.csv")
         _write_csv(p_clean, cfields, crows)
         p_rules = os.path.join(outdir, "rules.json")
-        json.dump({"rules": [{"id": e["rule"], "action": e["action"]} for e in log_c],
-                   "applied": [{"rule": e["rule"], "detail": {k: v for k, v in e.items() if k not in ("rule", "action")}} for e in log_c]},
+        json.dump({"rules": [{"id": e["rule"], "action": e["action"], "source": e.get("source", "default"),
+                              "params": e.get("params", {})} for e in log_c],
+                   "declared_from_case": clean_spec.get("explicit", []),
+                   "unrecognized_case_rules": clean_spec.get("unrecognized", []),
+                   "effective_params": {k: clean_spec[k] for k in ("dedup", "missing_drop_threshold", "missing_numeric",
+                                                                   "missing_categorical", "listwise", "outlier_k", "outlier_action")} if "clean_spec" in info else {},
+                   "rule_consistency": info.get("rule_consistency"),
+                   "applied": [{"rule": e["rule"], "detail": {k: v for k, v in e.items() if k not in ("rule", "action", "source", "params")}} for e in log_c]},
                   open(p_rules, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
         p_log = os.path.join(outdir, "run_log.txt")
         open(p_log, "w", encoding="utf-8").write("\n".join(log) + "\n")
@@ -437,6 +476,33 @@ def run(args):
             "answers_file": ans_path or None,
             "queries": {q: (v.get("file") or "") for q, v in info["queries"].items()},
         }
+        # v4：实际执行的脚本快照到 <out>/code/ + result.json.reproduce（可复跑命令行/Python 版本/依赖/脚本 sha256）
+        try:
+            code_dir = os.path.join(outdir, "code")
+            os.makedirs(code_dir, exist_ok=True)
+            cfiles = []
+            for fn in sorted(os.listdir(HERE)):
+                if fn.endswith(".py"):
+                    dst = os.path.join(code_dir, fn)
+                    shutil.copyfile(os.path.join(HERE, fn), dst)
+                    cfiles.append(dst)
+            info["artifacts"]["code_dir"] = code_dir
+            info["artifacts"]["code_files"] = cfiles
+            info["reproduce"] = {
+                "command": "python3 code/run_analysis.py --input /input --out /app/output --work /app/work [--answers /app/work/answers.json] [--analysis-csv /app/output/query_results/<明细查询>.csv]",
+                "python_version": platform.python_version(),
+                "package_version": "data-analysis-flow v4（多步骤数据分析：规则一致性审计 + 明细进检验 + 代码快照）",
+                "dependencies": "Python 3 标准库（csv/json/re/argparse/sqlite3/hashlib/platform/shutil），无第三方依赖",
+                "scripts": {os.path.basename(x): K.sha256_file(x) for x in cfiles},
+                "argv": info["invocation"]["argv"],
+                "outputs": {"report": "report.md", "stats": "stats.json", "clean_rows": "clean_rows.csv", "rules": "rules.json",
+                            "run_log": "run_log.txt", "result": "result.json", "charts": "charts/*.svg", "code": "code/*.py"},
+            }
+            info["evidence"]["code_dir"] = _rel(code_dir, outdir)
+            info["evidence"]["code_files"] = [os.path.basename(x) for x in cfiles]
+            log.append("代码快照：%d 个脚本 -> %s；reproduce（命令行/Python 版本/依赖/脚本 sha256）写入 result.json" % (len(cfiles), code_dir))
+        except Exception as e:  # noqa: BLE001
+            un.append("代码快照失败：%s: %s" % (type(e).__name__, e))
         chlog += [{"step": "load", "what": "读入 %d 张表，主表 %s；SQL 查询 %d 条" % (len(tables), main["name"], len(info["queries"]))},
                   {"step": "profile", "what": "画像 %d 列（缺失/唯一值/分布）" % len(fields)},
                   {"step": "clean", "what": "按 R1–R6 规则清洗并留痕（rules.json / stats.json）"},
@@ -464,6 +530,10 @@ def run(args):
         # v3.2：顶层也原样保留 case.output_contract 原对象（build_result 的 key→真值映射仍在顶层）
         if isinstance(case.get("output_contract"), (dict, list)):
             res["output_contract"] = case.get("output_contract")
+        if info.get("reproduce"):
+            res["reproduce"] = info["reproduce"]
+        if info.get("analysis_csv"):
+            res["analysis_csv"] = info.get("analysis_csv")
         if info.get("contract_notes"):
             res["output_contract_notes"] = info["contract_notes"]
         json.dump(res, open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
@@ -488,9 +558,29 @@ def run(args):
             p_rep = os.path.join(outdir, "report.md")
             open(p_rep, "w", encoding="utf-8").write(K.build_report(case_id, case, info))
             info["artifacts"]["report"] = p_rep
+            try:
+                _coded = os.path.join(outdir, "code")
+                os.makedirs(_coded, exist_ok=True)
+                _cf = []
+                for _fn in sorted(os.listdir(HERE)):
+                    if _fn.endswith(".py"):
+                        shutil.copyfile(os.path.join(HERE, _fn), os.path.join(_coded, _fn))
+                        _cf.append(os.path.join(_coded, _fn))
+                info["artifacts"]["code_dir"] = _coded
+                info["artifacts"]["code_files"] = _cf
+                info["reproduce"] = {"command": "python3 code/run_analysis.py --input /input --out /app/output --work /app/work",
+                                     "python_version": platform.python_version(),
+                                     "package_version": "data-analysis-flow v4",
+                                     "dependencies": "Python 3 标准库",
+                                     "scripts": {os.path.basename(x): K.sha256_file(x) for x in _cf},
+                                     "argv": info.get("invocation", {}).get("argv")}
+            except Exception:  # noqa: BLE001
+                pass
             _res_fb = K.build_result(case_id, case, info, status="partial")
             if isinstance(case.get("output_contract"), (dict, list)):
                 _res_fb["output_contract"] = case.get("output_contract")
+            if info.get("reproduce"):
+                _res_fb["reproduce"] = info["reproduce"]
             json.dump(_res_fb, open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"),
                       ensure_ascii=False, indent=1, default=str)
         except Exception as e2:  # noqa: BLE001
@@ -508,6 +598,7 @@ def main():
     ap.add_argument("--group-by", default="", help="强制分组列（整数编码的 class/label/species/类别 等），可逗号分隔")
     ap.add_argument("--sql-file", default="", help="分析者写的 SQL 查询 JSON（{id: SQL} 或 [{id, sql}]），结果写 <out>/query_results/<id>.csv")
     ap.add_argument("--answers", default="", help="逐题作答 JSON（[{question_id, question, answer, key_numbers, method, sources, uncertainty}]）")
+    ap.add_argument("--analysis-csv", default="", help="行级明细 CSV（如 query_results/<明细查询>.csv）：作为主分析表进入画像/相关/分组检验/OLS")
     ap.add_argument("--no-charts", action="store_true")
     args = ap.parse_args()
     sys.exit(run(args))

@@ -589,8 +589,271 @@ def profile(fields, rows, types):
 
 
 # ------------------------------------------------------------------ 清洗
-def clean_table(fields, rows, types):
-    """规则化清洗，全部留痕（每步规则、动作、前后行/列数）。返回 (fields, rows, types, log, imputed, outliers, dropped)。"""
+def _as_bool(v, default=None):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return bool(v)
+    if isinstance(v, str):
+        s = v.strip().lower()
+        if s in ("true", "yes", "on", "1", "是", "开", "启用"):
+            return True
+        if s in ("false", "no", "off", "0", "否", "关", "禁用", "keep", "保留"):
+            return False
+    return default
+
+
+def case_clean_spec(case):
+    """读 case.json 的显式清洗规则，保守白名单映射到 R1–R6 参数（找不到用默认，不改默认行为）。
+    spec：生效参数 + 每项 source（case/default）+ explicit（显式声明清单）+ unrecognized（未识别项，写 uncertainty 不崩）。"""
+    spec = {"dedup": True, "missing_drop_threshold": 0.4, "missing_numeric": "median",
+            "missing_categorical": "mode", "listwise": False, "outlier_k": 1.5,
+            "outlier_action": "flag", "source": {}, "explicit": [], "unrecognized": []}
+
+    def note(field, val, why=""):
+        spec[field] = val
+        spec["source"][field] = "case"
+        spec["explicit"].append({"field": field, "value": val, "note": why})
+
+    def parse_missing(d):
+        if isinstance(d, str):
+            d = {"strategy": d}
+        if not isinstance(d, dict):
+            return
+        for tk in ("drop_threshold", "drop_threshold_rate", "col_drop_threshold", "column_drop_threshold", "threshold", "丢列阈值"):
+            if tk in d and to_float(d[tk]) is not None:
+                v = to_float(d[tk])
+                if v > 1.0:
+                    v = v / 100.0
+                if 0 < v < 1:
+                    note("missing_drop_threshold", round(v, 4), "missing.%s" % tk)
+        im = d.get("impute") if isinstance(d.get("impute"), dict) else {}
+        strat = ""
+        for sk in ("strategy", "method", "handle", "policy", "策略", "方法"):
+            if isinstance(d.get(sk), str) and d[sk].strip():
+                strat = d[sk].strip().lower()
+                break
+        if strat:
+            if any(w in strat for w in ("median", "中位")):
+                note("missing_numeric", "median", "missing.strategy")
+            elif any(w in strat for w in ("mean", "均值", "平均")):
+                note("missing_numeric", "mean", "missing.strategy")
+            elif any(w in strat for w in ("drop_row", "droprow", "dropna", "listwise", "complete", "删除行", "整行")):
+                note("listwise", True, "missing.strategy")
+            elif any(w in strat for w in ("mode", "众数")):
+                note("missing_categorical", "mode", "missing.strategy")
+            elif any(w in strat for w in ("none", "keep", "不填补", "不填", "保留")):
+                note("missing_numeric", "none", "missing.strategy")
+                note("missing_categorical", "none", "missing.strategy")
+            else:
+                spec["unrecognized"].append("missing.strategy=%s" % strat)
+        for key, fld in (("numeric", "missing_numeric"), ("categorical", "missing_categorical")):
+            v = im.get(key) if isinstance(im, dict) else None
+            if isinstance(v, str):
+                s = v.strip().lower()
+                if fld == "missing_numeric":
+                    if any(w in s for w in ("median", "中位")):
+                        note(fld, "median", "missing.impute.numeric")
+                    elif any(w in s for w in ("mean", "均值", "平均")):
+                        note(fld, "mean", "missing.impute.numeric")
+                    elif any(w in s for w in ("none", "keep", "不填", "保留")):
+                        note(fld, "none", "missing.impute.numeric")
+                    else:
+                        spec["unrecognized"].append("missing.impute.numeric=%s" % v)
+                else:
+                    if any(w in s for w in ("mode", "众数")):
+                        note(fld, "mode", "missing.impute.categorical")
+                    elif any(w in s for w in ("none", "keep", "不填", "保留")):
+                        note(fld, "none", "missing.impute.categorical")
+                    else:
+                        spec["unrecognized"].append("missing.impute.categorical=%s" % v)
+
+    def parse_dedup(d):
+        if isinstance(d, dict):
+            if "enabled" in d:
+                b = _as_bool(d.get("enabled"))
+                if b is None:
+                    spec["unrecognized"].append("dedup.enabled=%s" % d.get("enabled"))
+                else:
+                    note("dedup", b, "dedup.enabled")
+            elif "keep_duplicates" in d:
+                b = _as_bool(d.get("keep_duplicates"))
+                if b is None:
+                    spec["unrecognized"].append("dedup.keep_duplicates=%s" % d.get("keep_duplicates"))
+                else:
+                    note("dedup", not b, "dedup.keep_duplicates")
+            elif "method" in d:
+                m = str(d.get("method")).lower()
+                if any(w in m for w in ("none", "keep", "不去重", "保留")):
+                    note("dedup", False, "dedup.method")
+                elif any(w in m for w in ("exact", "full", "row", "完全重复", "去重", "drop")):
+                    note("dedup", True, "dedup.method")
+                else:
+                    spec["unrecognized"].append("dedup.method=%s" % d.get("method"))
+            if d.get("keys"):
+                spec["unrecognized"].append("dedup.keys=%s（本流程仅支持完全重复行去重）" % d.get("keys"))
+        else:
+            b = _as_bool(d)
+            if b is None:
+                spec["unrecognized"].append("dedup=%s" % d)
+            else:
+                note("dedup", b, "dedup")
+
+    def parse_outliers(d):
+        if isinstance(d, str):
+            d = {"method": d}
+        if not isinstance(d, dict):
+            return
+        m = str(d.get("method") or d.get("rule") or "").strip().lower()
+        if m and not any(w in m for w in ("iqr", "tukey", "quartile", "四分位")):
+            spec["unrecognized"].append("outliers.method=%s（仅支持 IQR 规则）" % d.get("method"))
+        kk = None
+        for kk_key in ("k", "iqr_k", "factor", "multiplier", "倍数"):
+            if kk_key in d and to_float(d[kk_key]) is not None:
+                kk = to_float(d[kk_key])
+                break
+        if kk is not None and kk > 0:
+            note("outlier_k", float(kk), "outliers.k")
+        act = str(d.get("action") or d.get("handle") or "").strip().lower()
+        if act:
+            if any(w in act for w in ("flag", "mark", "只标记", "标记")):
+                note("outlier_action", "flag", "outliers.action")
+            elif any(w in act for w in ("drop", "remove", "delete", "剔除", "删除")):
+                note("outlier_action", "drop", "outliers.action")
+            else:
+                spec["unrecognized"].append("outliers.action=%s" % d.get("action"))
+
+    if not isinstance(case, dict):
+        return spec
+    for key in ("cleaning_rules", "cleaning", "rules", "清洗规则", "清洗"):
+        v = case.get(key)
+        if isinstance(v, dict):
+            if any(x in v for x in ("missing", "缺失", "outliers", "outlier", "异常值", "dedup", "去重")):
+                parse_missing(v.get("missing", v.get("缺失")))
+                parse_outliers(v.get("outliers", v.get("outlier", v.get("异常值"))))
+                if "dedup" in v or "去重" in v:
+                    parse_dedup(v.get("dedup", v.get("去重")))
+            else:
+                parse_missing(v)
+            break
+        if isinstance(v, list):
+            for it in v:
+                if not isinstance(it, dict):
+                    continue
+                nm = str(it.get("name") or it.get("rule") or it.get("id") or "").lower()
+                if any(w in nm for w in ("missing", "impute", "缺失", "填补")):
+                    parse_missing(it)
+                elif any(w in nm for w in ("outlier", "iqr", "异常")):
+                    parse_outliers(it)
+                elif any(w in nm for w in ("dedup", "duplicate", "去重", "重复")):
+                    parse_dedup(it)
+            break
+    for key in ("missing", "缺失"):
+        if key in case:
+            parse_missing(case[key])
+    for key in ("outliers", "outlier", "异常值"):
+        if key in case:
+            parse_outliers(case[key])
+    for key in ("dedup", "去重"):
+        if key in case:
+            parse_dedup(case[key])
+    return spec
+
+
+def rule_consistency(log_c, spec):
+    """把 rules.json 声明的参数与 cleaning 实际执行动作逐项核对（全部一致 ok=true）。"""
+    by = {e["rule"]: e for e in log_c}
+    checks = []
+
+    def add(rule, field, declared, applied, ok, source):
+        checks.append({"rule": rule, "field": field, "declared": declared, "applied": applied,
+                       "source": source, "match": bool(ok)})
+
+    src = spec.get("source") or {}
+    r2 = by.get("R2_dedup") or {}
+    p2 = r2.get("params") or {}
+    exp = bool(spec.get("dedup", True))
+    dedup_ok = (bool(p2.get("dedup")) == exp) and (exp or r2.get("dropped", 0) == 0)
+    add("R2_dedup", "dedup", exp, bool(p2.get("dedup")), dedup_ok, src.get("dedup", "default"))
+
+    r5 = by.get("R5_missing") or {}
+    p5 = r5.get("params") or {}
+    thr = float(spec.get("missing_drop_threshold", 0.4))
+    thr_ok = abs(float(p5.get("drop_threshold", -1.0)) - thr) < 1e-9
+    drop_ok = True
+    if not spec.get("listwise"):
+        imp = r5.get("details") or {}
+        for _col, d in imp.items():
+            if d.get("action") == "drop_column" and not (float(d.get("rate", 0.0)) > thr + 1e-12):
+                drop_ok = False
+    if spec.get("listwise"):
+        strat_ok = (bool(p5.get("listwise")) is True and p5.get("numeric") == "not_applied_listwise"
+                    and p5.get("categorical") == "not_applied_listwise")
+        declared5 = {"drop_threshold": thr, "listwise": True, "numeric": "listwise 覆盖（不填补）", "categorical": "listwise 覆盖（不填补）"}
+    else:
+        strat_ok = (p5.get("numeric") == spec["missing_numeric"] and p5.get("categorical") == spec["missing_categorical"]
+                    and not p5.get("listwise"))
+        declared5 = {"drop_threshold": thr, "numeric": spec["missing_numeric"], "categorical": spec["missing_categorical"], "listwise": False}
+    add("R5_missing", "missing_strategy", declared5,
+        {"drop_threshold": p5.get("drop_threshold"), "numeric": p5.get("numeric"), "categorical": p5.get("categorical"), "listwise": p5.get("listwise")},
+        thr_ok and drop_ok and strat_ok,
+        src.get("listwise") or src.get("missing_numeric") or src.get("missing_drop_threshold") or "default")
+
+    r6 = by.get("R6_outlier") or {}
+    p6 = r6.get("params") or {}
+    kk = float(spec.get("outlier_k", 1.5))
+    act = spec.get("outlier_action", "flag")
+    k_ok = abs(float(p6.get("k", -1.0)) - kk) < 1e-9 and (p6.get("action") == act)
+    add("R6_outlier", "outlier_rule", {"k": kk, "action": act}, {"k": p6.get("k"), "action": p6.get("action")},
+        k_ok, src.get("outlier_k") or src.get("outlier_action") or "default")
+
+    ok = all(c["match"] for c in checks) and not spec.get("unrecognized")
+    return {"ok": bool(ok), "checks": checks, "explicit": spec.get("explicit", []),
+            "unrecognized": spec.get("unrecognized", []),
+            "defaults_used": [f for f in ("dedup", "missing_drop_threshold", "missing_numeric", "missing_categorical",
+                                          "listwise", "outlier_k", "outlier_action") if f not in src]}
+
+
+def clean_wording(spec):
+    """按实际生效的清洗参数生成 uncertainty / 报告用的规则说明（不写死默认值；默认参数下与旧文案一致）。"""
+    spec = spec or {}
+    src = spec.get("source") or {}
+    thr = float(spec.get("missing_drop_threshold", 0.4)) * 100
+    num = spec.get("missing_numeric", "median")
+    cat = spec.get("missing_categorical", "mode")
+    kk = float(spec.get("outlier_k", 1.5))
+    act = spec.get("outlier_action", "flag")
+    if spec.get("listwise"):
+        miss = ("缺失值处理：按%s显式规则整行删除含缺失的行（listwise / complete-case），未做任何填补"
+                "（删除行数见 rules.json 的 R5_missing；整行删除会损失样本量并可能带来选择偏差）。"
+                % ("case.json " if src.get("listwise") == "case" else ""))
+    elif num == "none" and cat == "none":
+        miss = ("缺失值处理：按%s显式规则保留缺失、不填补（统计用可用观测）；缺失 >%.0f%% 的列整列丢弃（丢列明细见 rules.json）。"
+                % ("case.json " if (src.get("missing_numeric") == "case" or src.get("missing_categorical") == "case") else "", thr))
+    else:
+        parts = []
+        if num == "median":
+            parts.append("数值列中位数填补并加 flag_missing_* 标记列（会低估方差）")
+        elif num == "mean":
+            parts.append("数值列均值填补并加 flag_missing_* 标记列（会低估方差）")
+        else:
+            parts.append("数值列保留缺失不填补")
+        parts.append("类别列众数填补" if cat == "mode" else "类别列保留缺失不填补")
+        miss = ("缺失值处理：%s；缺失 >%.0f%% 的列整列丢弃。填补敏感性对照见报告 4.5 与 stats.json 的 sensitivity。"
+                % ("，".join(parts), thr))
+    if act == "flag":
+        outlier = "异常值按 IQR k=%.1f 规则只标记（flag_outlier_*）不删除；是否剔除由分析者决定。" % kk
+    else:
+        outlier = "异常值按 IQR k=%.1f 规则显式剔除离群行（实际删除行数见 rules.json 的 R6_outlier）。" % kk
+    return {"missing": miss, "outlier": outlier}
+
+
+def clean_table(fields, rows, types, spec=None):
+    """规则化清洗，全部留痕（每步规则、动作、前后行/列数）。v4：参数可由 case.json 显式规则覆盖（spec），每步记 source。
+    返回 (fields, rows, types, log, imputed, outliers, dropped)。"""
+    if spec is None:
+        spec = case_clean_spec({})
+    src = spec.get("source") or {}
     log = []
     fields = list(fields)
     types = dict(types)
@@ -605,18 +868,24 @@ def clean_table(fields, rows, types):
                 r[f] = r[f].strip()
                 trimmed += 1
     log.append({"rule": "R1_trim", "action": "字符串去首尾空白", "changed_cells": trimmed,
-                "rows_before": len(rows), "rows_after": len(data)})
+                "rows_before": len(rows), "rows_after": len(data), "source": "default", "params": {"trim": True}})
 
-    # R2 去重
+    # R2 去重（case.json 可显式关闭）
     seen, ded = set(), []
-    for r in data:
-        key = tuple("" if is_missing(r.get(f)) else str(r.get(f)).strip() for f in fields)
-        if key in seen:
-            continue
-        seen.add(key)
-        ded.append(r)
-    log.append({"rule": "R2_dedup", "action": "完全重复行只保留首条", "dropped": len(data) - len(ded),
-                "rows_before": len(data), "rows_after": len(ded)})
+    if spec.get("dedup", True):
+        for r in data:
+            key = tuple("" if is_missing(r.get(f)) else str(r.get(f)).strip() for f in fields)
+            if key in seen:
+                continue
+            seen.add(key)
+            ded.append(r)
+        r2_action = "完全重复行只保留首条"
+    else:
+        ded = list(data)
+        r2_action = "显式规则：不去重（保留全部行）"
+    log.append({"rule": "R2_dedup", "action": r2_action, "dropped": len(data) - len(ded),
+                "rows_before": len(data), "rows_after": len(ded),
+                "source": src.get("dedup", "default"), "params": {"dedup": bool(spec.get("dedup", True))}})
     data = ded
 
     # R3 数值列规整
@@ -637,7 +906,7 @@ def clean_table(fields, rows, types):
                     conv += 1
                 r[f] = x
     log.append({"rule": "R3_coerce", "action": "数值列统一为浮点；缺失记号（NA/null/空/缺失）→ None",
-                "converted_cells": conv})
+                "converted_cells": conv, "source": "default", "params": {"coerce": True}})
 
     # R4 全缺失列丢弃
     dropped = []
@@ -645,55 +914,90 @@ def clean_table(fields, rows, types):
         vals = [r.get(f) for r in data if not is_missing(r.get(f))]
         if not vals:
             dropped.append({"column": f, "reason": "整列为空"})
-    # R5 缺失：>40% 丢列；数值中位数填补（加缺失标记列）；类别众数填补
+    thr = float(spec.get("missing_drop_threshold", 0.4))
+    num_strategy = spec.get("missing_numeric", "median")
+    cat_strategy = spec.get("missing_categorical", "mode")
+    if spec.get("listwise"):
+        # listwise 生效时数值/类别填补均不执行：params 里显式标明不适用（避免与 numeric=median 并存产生歧义）
+        p5 = {"drop_threshold": thr, "numeric": "not_applied_listwise", "categorical": "not_applied_listwise", "listwise": True}
+    else:
+        p5 = {"drop_threshold": thr, "numeric": num_strategy, "categorical": cat_strategy, "listwise": False}
+    s5 = src.get("listwise") or src.get("missing_numeric") or src.get("missing_categorical") or src.get("missing_drop_threshold") or "default"
     imputed = {}
-    nrow = max(1, len(data))
-    for f in list(fields):
-        if any(d["column"] == f for d in dropped):
-            continue
-        miss = sum(1 for r in data if is_missing(r.get(f)))
-        if miss == 0:
-            continue
-        rate = miss / nrow
-        if rate > 0.4:
-            dropped.append({"column": f, "reason": "缺失率 %.0f%% > 40%%" % (rate * 100)})
-            imputed[f] = {"action": "drop_column", "missing": miss, "rate": rate}
-            continue
-        if types.get(f) == "numeric":
-            vals = sorted(x for x in (to_float(r.get(f)) for r in data) if x is not None)
-            fill = quantile(vals, 0.5) if vals else 0.0
-            fc = "flag_missing_" + f
-            nflag = 0
-            for r in data:
-                r[fc] = 1 if is_missing(r.get(f)) else 0
-                nflag += r[fc]
-                if is_missing(r.get(f)):
-                    r[f] = fill
-            if nflag:
-                flag_cols.append(fc)
-            imputed[f] = {"action": "median_impute", "missing": miss, "rate": rate, "value": fill}
-        else:
-            cnt = {}
-            for r in data:
-                if not is_missing(r.get(f)):
-                    k = str(r.get(f))
-                    cnt[k] = cnt.get(k, 0) + 1
-            fill = max(cnt.items(), key=lambda kv: kv[1])[0] if cnt else "缺失"
-            for r in data:
-                if is_missing(r.get(f)):
-                    r[f] = fill
-            imputed[f] = {"action": "mode_impute", "missing": miss, "rate": rate, "value": fill}
-    log.append({"rule": "R5_missing", "action": ">40% 缺失丢列；数值列中位数填补并加 0/1 标记列；类别列众数填补",
-                "details": imputed,
-                "rows_before": len(rows), "rows_after": len(data), "cols_before": len(fields),
-                "cols_after": len([f for f in fields if f not in {d["column"] for d in dropped}])})
+    if spec.get("listwise"):
+        # 显式 listwise/complete-case：含缺失的行整行删除，不填补
+        keep_cols = [f for f in fields if not any(d["column"] == f for d in dropped)]
+        nb5 = len(data)
+        data = [r for r in data if not any(is_missing(r.get(f)) for f in keep_cols)]
+        log.append({"rule": "R5_missing", "action": "显式规则：含缺失值的行整行删除（listwise），不填补",
+                    "details": {}, "dropped_rows": nb5 - len(data), "rows_before": nb5, "rows_after": len(data),
+                    "cols_before": len(fields), "cols_after": len(keep_cols),
+                    "source": src.get("listwise", "case"), "params": p5})
+    else:
+        nrow = max(1, len(data))
+        for f in list(fields):
+            if any(d["column"] == f for d in dropped):
+                continue
+            miss = sum(1 for r in data if is_missing(r.get(f)))
+            if miss == 0:
+                continue
+            rate = miss / nrow
+            if rate > thr:
+                dropped.append({"column": f, "reason": "缺失率 %.0f%% > %.0f%%" % (rate * 100, thr * 100)})
+                imputed[f] = {"action": "drop_column", "missing": miss, "rate": rate}
+                continue
+            if types.get(f) == "numeric":
+                vals = [x for x in (to_float(r.get(f)) for r in data) if x is not None]
+                sv = sorted(vals)
+                if num_strategy == "none" or not sv:
+                    imputed[f] = {"action": "keep_missing", "missing": miss, "rate": rate}
+                    continue
+                if num_strategy == "mean":
+                    fill = sum(sv) / len(sv)
+                else:
+                    fill = quantile(sv, 0.5)
+                fc = "flag_missing_" + f
+                nflag = 0
+                for r in data:
+                    r[fc] = 1 if is_missing(r.get(f)) else 0
+                    nflag += r[fc]
+                    if is_missing(r.get(f)):
+                        r[f] = fill
+                if nflag:
+                    flag_cols.append(fc)
+                imputed[f] = {"action": "%s_impute" % num_strategy, "missing": miss, "rate": rate, "value": fill}
+            else:
+                if cat_strategy == "none":
+                    imputed[f] = {"action": "keep_missing", "missing": miss, "rate": rate}
+                    continue
+                cnt = {}
+                for r in data:
+                    if not is_missing(r.get(f)):
+                        kk_ = str(r.get(f))
+                        cnt[kk_] = cnt.get(kk_, 0) + 1
+                fill = max(cnt.items(), key=lambda kv: kv[1])[0] if cnt else "缺失"
+                for r in data:
+                    if is_missing(r.get(f)):
+                        r[f] = fill
+                imputed[f] = {"action": "mode_impute", "missing": miss, "rate": rate, "value": fill}
+        act_txt = ">%.0f%% 缺失丢列；数值列%s填补并加 0/1 标记列；类别列%s填补" % (
+            thr * 100, {"median": "中位数", "mean": "均值", "none": "不填补"}.get(num_strategy, num_strategy),
+            {"mode": "众数", "none": "不填补"}.get(cat_strategy, cat_strategy))
+        log.append({"rule": "R5_missing", "action": act_txt, "details": imputed,
+                    "rows_before": len(rows), "rows_after": len(data), "cols_before": len(fields),
+                    "cols_after": len([f for f in fields if f not in {d["column"] for d in dropped}]),
+                    "source": s5, "params": p5})
     for d in dropped:
         if d["column"] in fields:
             fields.remove(d["column"])
             types.pop(d["column"], None)
 
-    # R6 异常值：IQR 规则只标记不删除
+    # R6 异常值：IQR（k 可显式指定）只标记不删除 / 或显式剔除
+    k_out = float(spec.get("outlier_k", 1.5))
+    act_out = spec.get("outlier_action", "flag")
     outliers = {}
+    out_ids = set()
+    nb6 = len(data)
     for f in fields:
         if types.get(f) != "numeric":
             continue
@@ -702,19 +1006,26 @@ def clean_table(fields, rows, types):
             continue
         q1, q3 = quantile(vals, 0.25), quantile(vals, 0.75)
         iqr = q3 - q1
-        lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-        k = 0
+        lo, hi = q1 - k_out * iqr, q3 + k_out * iqr
+        nflag = 0
         fc = "flag_outlier_" + f
         for r in data:
             v = r.get(f)
             fl = 1 if (isinstance(v, (int, float)) and (v < lo or v > hi)) else 0
             r[fc] = fl
-            k += fl
-        if k:
+            nflag += fl
+            if fl:
+                out_ids.add(id(r))
+        if nflag:
             flag_cols.append(fc)
-        outliers[f] = {"lo": lo, "hi": hi, "n": k, "rate": k / nrow}
-    log.append({"rule": "R6_outlier", "action": "IQR(1.5) 只标记不删除（flag_outlier_* 列）", "details": outliers,
-                "rows_before": len(data), "rows_after": len(data)})
+        outliers[f] = {"lo": lo, "hi": hi, "n": nflag, "rate": nflag / max(1, nb6)}
+    if act_out == "drop" and out_ids:
+        data = [r for r in data if id(r) not in out_ids]
+    log.append({"rule": "R6_outlier",
+                "action": ("IQR(%.1f) 只标记不删除（flag_outlier_* 列）" % k_out) if act_out == "flag" else ("IQR(%.1f) 显式剔除离群行（删除 %d 行）" % (k_out, nb6 - len(data))),
+                "details": outliers, "rows_before": nb6, "rows_after": len(data), "dropped_rows": nb6 - len(data),
+                "source": src.get("outlier_k") or src.get("outlier_action") or "default",
+                "params": {"k": k_out, "action": act_out}})
 
     fields = fields + flag_cols
     for fc in flag_cols:
@@ -1371,8 +1682,13 @@ def make_conclusions(stats, prof, log, dropped, outliers):
     n_out = sum(v["n"] for v in outliers.values()) if outliers else 0
     if n_out:
         top = sorted(outliers.items(), key=lambda kv: -kv[1]["n"])[:3]
-        out.append("异常值（IQR 1.5 规则，仅标记未删除）：标记 %d 个单元格，主要来自 %s。"
-                   % (n_out, "、".join("%s(%d)" % (k, v["n"]) for k, v in top)))
+        _r6 = next((e for e in (log or []) if e.get("rule") == "R6_outlier"), {})
+        _p6 = _r6.get("params") or {}
+        _k6 = float(_p6.get("k", 1.5))
+        _a6 = _p6.get("action", "flag")
+        out.append("异常值（IQR k=%.1f 规则，%s）：标记 %d 个单元格，主要来自 %s。"
+                   % (_k6, "仅标记未删除" if _a6 == "flag" else "已按显式规则剔除离群行", n_out,
+                      "、".join("%s(%d)" % (k, v["n"]) for k, v in top)))
     out.append("统计口径：分组检验同时报原始 p 与 Holm 校正 p（是否显著按校正后判断），相关检验报原始 p（共 %d 个检验，Bonferroni 阈值 %s）；结论按证据强度理解。"
                % (stats.get("n_tests", 0), fmt(0.05 / max(1, stats.get("n_tests", 1)))))
     return out
@@ -1472,7 +1788,8 @@ def build_report(case_id, case, info):
         elif e["rule"] == "R3_coerce":
             eff = "转换 %d 个单元格" % e["converted_cells"]
         elif e["rule"] == "R5_missing":
-            eff = "列 %d → %d；填补/丢列明细见 stats.json" % (e.get("cols_before", 0), e.get("cols_after", 0))
+            eff = "列 %d → %d；%s见 stats.json" % (e.get("cols_before", 0), e.get("cols_after", 0),
+                                              ("删行 %d 行；" % e.get("dropped_rows", 0)) if e.get("dropped_rows") else "填补/丢列明细")
         elif e["rule"] == "R6_outlier":
             eff = "标记 %d 个单元格" % sum(v["n"] for v in e.get("details", {}).values())
         else:
@@ -1549,9 +1866,19 @@ def build_report(case_id, case, info):
           "各组样本量均 ≥10 时 ANOVA 对偏态较稳健，小样本/强偏态优先看 Kruskal-Wallis p。偏度见 4.1 表（|偏度|>1 视为强偏态）。")
         A("")
     sens = info.get("sensitivity")
-    if sens:
-        A("**缺失填补敏感性（未填补完整案例子集 vs 中位数填补后）**：完整案例 n=%d / 原始 n=%d；含缺失的数值列：%s。"
-          % (sens["n_complete"], sens["n_total"], "、".join(sens.get("missing_columns") or [])))
+    _sp = info.get("clean_spec") or {}
+    if _sp.get("listwise"):
+        A("**缺失处理（显式规则）**：含缺失的行整行删除（listwise），未做任何填补，因此不做「完整案例 vs 填补后」敏感性对照；"
+          "清洗前 n=%s → 清洗后 n=%s（删除行数见 `rules.json` 的 `R5_missing`）。"
+          % ((info.get("profile_before") or {}).get("n_rows"), (info.get("profile_after") or {}).get("n_rows")))
+        A("")
+    elif _sp.get("missing_numeric") == "none":
+        A("**缺失处理（显式规则）**：保留缺失、不填补（统计基于可用观测）；不做填补敏感性对照。")
+        A("")
+    elif sens:
+        _filltxt = {"mean": "均值填补后"}.get(_sp.get("missing_numeric", "median"), "中位数填补后")
+        A("**缺失填补敏感性（未填补完整案例子集 vs %s）**：完整案例 n=%d / 原始 n=%d；含缺失的数值列：%s。"
+          % (_filltxt, sens["n_complete"], sens["n_total"], "、".join(sens.get("missing_columns") or [])))
         A("")
         if sens.get("correlations"):
             A("| 变量对 | r（填补后） | r（完整案例） | n（完整案例） |")
@@ -1621,7 +1948,7 @@ def build_result(case_id, case, info, status="success"):
         "cols_raw": info["profile_before"]["n_cols"],
         "rows_clean": info["profile_after"]["n_rows"],
         "cols_clean": info["profile_after"]["n_cols"],
-        "cleaning": [{"rule": e["rule"], "action": e["action"]} for e in info["clean_log"]],
+        "cleaning": [{"rule": e["rule"], "action": e["action"], "source": e.get("source", "default")} for e in info["clean_log"]],
         "stats_path": art.get("stats"),
         "charts": [{"file": c["file"], "rel": c["rel"], "title": c["title"]} for c in info["charts"]],
         "queries": {k: {"ok": bool(v.get("ok")), "rows": v.get("n_rows", len(v.get("rows") or [])), "error": v.get("error"), "file": v.get("file")}
@@ -1629,6 +1956,7 @@ def build_result(case_id, case, info, status="success"):
         "evidence": info["evidence"],
         "uncertainty": info["uncertainty"],
         "change_log": info["change_log"],
+        "selfcheck": {"rule_consistency": info.get("rule_consistency")},
     }
     contract = case.get("output_contract")
     info["contract_notes"] = []

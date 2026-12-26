@@ -98,6 +98,18 @@ def main():
             fail("clean_rows.csv 读不了：%s" % e)
 
     # 图表
+    # v4：代码快照与 reproduce（存在时必须真实）
+    if art.get("code_dir"):
+        if not os.path.isdir(art["code_dir"]):
+            fail("artifacts.code_dir 不存在：%s" % art["code_dir"])
+        for fn in ("run_analysis.py", "analysis_kit.py"):
+            if not os.path.exists(os.path.join(art["code_dir"], fn)):
+                fail("代码快照缺 %s（应复制到 output/code/）" % fn)
+        for x in art.get("code_files") or []:
+            if not os.path.exists(x):
+                fail("artifacts.code_files 里的文件不存在：%s" % x)
+    if not res.get("reproduce"):
+        notes.append("result.json 未带 reproduce（可复跑命令/Python 版本）；v4 包应写入")
     for c in res.get("charts") or []:
         p = c.get("file")
         if not p or not os.path.exists(p) or os.path.getsize(p) < 200:
