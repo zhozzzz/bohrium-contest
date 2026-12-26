@@ -132,11 +132,19 @@ def main():
         v = res.get(kk)
         if isinstance(v, str) and any(w in v for w in ("见 report", "见report", "说明", "路径字符串", "TODO", "见 stats")):
             fail("契约字段 %s 的值像说明文字而不是真实产物/数值：%r" % (kk, v[:60]))
+    # v3.2：case.json 有 output_contract 时，result.json 顶层必须原样保留该对象（字典/列表完全相等）
+    if contract and "output_contract" in case:
+        if res.get("output_contract") != contract:
+            fail("result.json 顶层 output_contract 与 case.json 原对象不一致（应原样保留，不做映射/改写）")
 
     # v2：逐题作答与报告逐题章（硬检查）
     answers = res.get("answers") or []
+    _qs0 = res.get("questions") or []
     if not answers:
-        if partial:
+        # v3.3：有 questions 且有统计数据产物（数据可分析）→ 未作答硬 FAIL（第 6 步闸门）；无数据/空表边界仍按原 partial 放行
+        if _qs0 and art.get("stats") and os.path.exists(art.get("stats")):
+            fail("有 questions 但 answers 为空：请先写 answers.json 并用 --answers 重跑")
+        elif partial:
             notes.append("partial：无逐题作答 answers（已在 uncertainty 说明）")
         else:
             fail("result.json.answers 为空：需先用 /app/work/answers.json 写逐题作答并用 --answers 重跑")

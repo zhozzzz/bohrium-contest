@@ -199,6 +199,50 @@ def sniff_delim(line):
     return best
 
 
+def looks_like_header(first, second=None):
+    """首行是否表头（v3：防无表头快照被吃首行——UCI iris/wine 的原始 .data 首行是数据）。
+
+    - 首行所有非空单元格都能解析为数值 → 不是表头（如 Wine 首行 1,14.23,...；Iris 首行 5.1,3.5,...不满足本条，走下一条）；
+    - 首行 ≥70% 是数值、其余是低基数类标字符串（如 Iris 的 Iris-setosa）→ 不是表头；
+    - 有第二行可对照时才判无表头；其余（首行含列名文字）→ 按表头处理（原行为）。
+    """
+    vals = [str(c).strip() for c in first if str(c).strip() != ""]
+    if not vals or second is None:
+        return True
+    num = sum(1 for v in vals if to_float(v) is not None)
+    if num == len(vals):
+        return False
+    if num >= 0.7 * len(vals):
+        return False
+    return True
+
+
+def synth_fields_for_headerless(rows):
+    """无表头数据的确定性列名：col1..colN；首列 2–10 个整数编码 → class；末列低基数非数值字符串 → species。"""
+    ncol = max((len(r) for r in rows), default=0)
+    sample = rows[:200]
+    info = []
+    for j in range(ncol):
+        vals = [str(r[j]).strip() for r in sample if j < len(r) and str(r[j]).strip() != ""]
+        num = [v for v in vals if to_float(v) is not None]
+        numeric = len(vals) > 0 and len(num) >= 0.9 * len(vals)
+        info.append({"numeric": numeric, "uniq": len(set(vals)), "vals": vals})
+    out = ["col%d" % (j + 1) for j in range(ncol)]
+    if ncol >= 2 and info and info[0]["numeric"]:
+        ints, ok = set(), True
+        for v in info[0]["vals"]:
+            f = to_float(v)
+            if f is None or abs(f - round(f)) > 1e-9:
+                ok = False
+                break
+            ints.add(int(round(f)))
+        if ok and 2 <= len(ints) <= 10:
+            out[0] = "class"
+    if ncol >= 2 and info and (not info[-1]["numeric"]) and 2 <= info[-1]["uniq"] <= 12 and "species" not in out:
+        out[-1] = "species"
+    return out
+
+
 def read_csv(path):
     raw = open(path, encoding="utf-8-sig", errors="replace").read()
     if not raw.strip():
@@ -209,9 +253,16 @@ def read_csv(path):
     rows_all = [r for r in rdr if any(str(c).strip() for c in r)]
     if not rows_all:
         return [], []
-    fields = [str(c).strip() for c in rows_all[0]]
+    first = [str(c).strip() for c in rows_all[0]]
+    second = [str(c).strip() for c in rows_all[1]] if len(rows_all) > 1 else None
+    if looks_like_header(first, second):
+        fields = first
+        body = rows_all[1:]
+    else:
+        fields = synth_fields_for_headerless(rows_all)
+        body = rows_all
     out = []
-    for r in rows_all[1:]:
+    for r in body:
         if len(r) < len(fields):
             r = r + [""] * (len(fields) - len(r))
         out.append({f: r[i] for i, f in enumerate(fields)})
@@ -245,7 +296,9 @@ def read_json_table(path):
     return [], [{"value": v} for v in d]
 
 
-def read_sqlite(path, queries=None):
+def read_sqlite(path, queries=None, outdir=None):
+    """读 SQLite：所有表 + 执行 case 内嵌查询。v3：内嵌查询与 --sql-file 路线对齐——
+    n_rows 记真实行数（fetchall 全部）、完整结果写 <outdir>/query_results/<qid>.csv、rows 预览仍只留前 200 行。"""
     con = sqlite3.connect("file:%s?mode=ro" % path.replace("\\", "/"), uri=True)
     con.row_factory = sqlite3.Row
     tables, qres = {}, {}
@@ -259,13 +312,157 @@ def read_sqlite(path, queries=None):
             try:
                 cur = con.execute(sql)
                 fields = [d[0] for d in cur.description] if cur.description else []
-                qres[qid] = {"sql": sql, "fields": fields,
-                             "rows": [dict(zip(fields, list(r))) for r in cur.fetchall()][:200], "ok": True}
+                all_rows = [list(r) for r in cur.fetchall()]
+                rec = {"sql": sql, "fields": fields, "columns": fields, "ok": True,
+                       "n_rows": len(all_rows), "head": all_rows[:8],
+                       "rows": [dict(zip(fields, r)) for r in all_rows[:200]], "file": None}
+                if outdir:
+                    try:
+                        qdir = os.path.join(outdir, "query_results")
+                        os.makedirs(qdir, exist_ok=True)
+                        safe = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", str(qid)) or "q"
+                        fp = os.path.join(qdir, safe + ".csv")
+                        with open(fp, "w", newline="", encoding="utf-8") as f:
+                            w = csv.writer(f)
+                            w.writerow(fields)
+                            for r in all_rows:
+                                w.writerow(r)
+                        rec["file"] = fp
+                    except Exception as e:  # noqa: BLE001
+                        rec["file_error"] = "%s: %s" % (type(e).__name__, e)
+                qres[qid] = rec
             except Exception as e:  # noqa: BLE001
-                qres[qid] = {"sql": sql, "ok": False, "error": "%s: %s" % (type(e).__name__, e)}
+                qres[qid] = {"sql": sql, "ok": False, "error": "%s: %s" % (type(e).__name__, e), "n_rows": 0, "rows": []}
     finally:
         con.close()
     return tables, qres
+
+
+# ------------------------------------------------------------------ v3：无表头列名线索（.names/README/数据字典/case.columns）
+_SYNTH_COL_RE = re.compile(r"^col\d+$")
+
+
+def is_synth_fields(fields):
+    """字段名是否“无表头默认名”（col1..colN，或把首/末列命名为 class / species）。"""
+    fs = [str(f) for f in (fields or [])]
+    if not fs:
+        return False
+    if not all(_SYNTH_COL_RE.match(f) or f in ("species", "class") for f in fs):
+        return False
+    return sum(1 for f in fs if _SYNTH_COL_RE.match(f)) >= max(1, len(fs) - 2)
+
+
+def _clean_col_name(s):
+    s = re.sub(r"^\s*[-*]?\s*\d+\s*[\.\)]\s*", "", str(s or "")).strip()
+    s = s.strip("`*_ ").strip()
+    if ":" in s or "：" in s:
+        s = re.split(r"[:：]", s)[0].strip()
+    return s
+
+
+def _hints_from_names_file(path, ncols):
+    """解析 UCI 风格 .names / README：编号属性行（须在 Attribute/Columns/Variables/字段 等小节内）或“列名: 说明”行。"""
+    try:
+        txt = open(path, encoding="utf-8", errors="replace").read()
+    except Exception:  # noqa: BLE001
+        return []
+    lines = [l.rstrip() for l in txt.splitlines()]
+    head_re = re.compile(r"(attribute|columns?|variables?|fields?|features?|列名|字段|变量)", re.I)
+    num_names, in_sec = [], False
+    for l in lines:
+        ls = l.strip()
+        if (ls and len(ls) <= 60 and head_re.search(ls)
+                and (ls.endswith(":") or ls.endswith("：") or ls.startswith("#") or (ls.startswith("**") and ls.endswith("**")))):
+            in_sec = True
+            continue
+        m = re.match(r"^\s*(\d+)\s*[\.\)]\s+(.+?)\s*$", l)
+        if m and in_sec:
+            nm = _clean_col_name(m.group(2))
+            if nm and len(nm) <= 48 and not re.search(r"[，。；,;]", nm):
+                num_names.append((int(m.group(1)), nm))
+        elif ls and not re.match(r"^\s*\d+\s*[\.\)]", l) and in_sec and not ls.startswith(("-", "–", "*")):
+            if len(num_names) and not head_re.search(ls):
+                in_sec = False
+    if num_names:
+        seq = [nm for _, nm in sorted(num_names, key=lambda x: x[0])][:ncols]
+        if len(seq) == ncols and len(set(seq)) == ncols:
+            return seq
+    col_names = []
+    for l in lines:
+        m = re.match(r"^\s*[-*]?\s*([^:：`]{1,40})[:：]\s*\S", l)
+        if m:
+            nm = _clean_col_name(m.group(1))
+            if nm and len(nm) <= 40 and nm not in col_names:
+                col_names.append(nm)
+    if len(col_names) == ncols:
+        return col_names
+    return []
+
+
+def _hints_from_json(path, ncols):
+    try:
+        d = json.load(open(path, encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(d, dict):
+        return []
+    cand = None
+    for k in ("columns", "fields", "column_names", "schema"):
+        if isinstance(d.get(k), (dict, list)):
+            cand = d[k]
+            break
+    if cand is None:
+        if len(d) == ncols and any(isinstance(v, str) for v in d.values()):
+            cand = list(d.keys())
+    if isinstance(cand, dict):
+        cand = list(cand.keys())
+    if isinstance(cand, list):
+        out = []
+        for it in cand:
+            nm = (it.get("name") or it.get("column") or it.get("field")) if isinstance(it, dict) else it
+            if isinstance(nm, str):
+                out.append(_clean_col_name(nm))
+        if len(out) == ncols and all(out) and len(set(out)) == ncols:
+            return out
+    return []
+
+
+def header_hints(indir, data_path, case, ncols=None):
+    """无表头文件的列名线索（优先 case.json 的 columns/column_names/fields/header/列名；其次同目录 .names/.columns/.fields、readme、数据字典 json）。只在数量与列数严格匹配时采用，否则返回 [] 用默认名。"""
+    if isinstance(case, dict):
+        for k in ("columns", "column_names", "fields", "header", "列名"):
+            v = case.get(k)
+            if isinstance(v, list) and v:
+                names = [_clean_col_name(x.get("name") if isinstance(x, dict) else x) for x in v]
+                if ncols and len(names) == ncols and all(names) and len(set(names)) == len(names):
+                    return names
+    if not ncols:
+        return []
+    stem = os.path.splitext(data_path)[0]
+    cands = [stem + s for s in (".names", ".columns", ".fields")]
+    for base in (os.path.dirname(data_path), indir):
+        try:
+            for fn in sorted(os.listdir(base)):
+                fl = fn.lower()
+                p = os.path.join(base, fn)
+                if fl.endswith((".names", ".columns", ".fields")):
+                    cands.append(p)
+                elif fl.startswith("readme") and fl.endswith((".md", ".txt")):
+                    cands.append(p)
+                elif fl.endswith(".json") and any(w in fl for w in ("dictionary", "columns", "fields", "schema", "字典", "字段")):
+                    cands.append(p)
+        except Exception:  # noqa: BLE001
+            pass
+    seen = set()
+    for p in cands:
+        ap = os.path.abspath(p)
+        if ap in seen or not os.path.exists(p) or ap == os.path.abspath(data_path):
+            continue
+        seen.add(ap)
+        h = _hints_from_json(p, ncols) if p.lower().endswith(".json") else _hints_from_names_file(p, ncols)
+        if h:
+            return h
+    return []
 
 
 def find_data_files(indir):
@@ -275,7 +472,7 @@ def find_data_files(indir):
         dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
         for fn in sorted(files):
             ext = os.path.splitext(fn)[1].lower()
-            if ext in (".csv", ".tsv", ".txt", ".json", ".db", ".sqlite", ".sqlite3"):
+            if ext in (".csv", ".tsv", ".txt", ".data", ".json", ".db", ".sqlite", ".sqlite3"):
                 hits.append(os.path.join(root, fn))
     return hits
 
@@ -1454,7 +1651,10 @@ def build_result(case_id, case, info, status="success"):
 
 
 def _contract_value(key, spec, info):
-    """按 output_contract 的字段名猜一个真值（优先指到真实产物，不编造数字）。"""
+    """按 output_contract 的字段名猜一个真值（优先指到真实产物，不编造数字）。
+    v3：判定顺序改为 query/sql → clean → report → chart/visual → stat/group/correl/regress/test/descript → 其余
+    （修：cleaned_table 曾经因「table」排在「clean」前指到 stats.json；query_results 因「result」排在「query」前指到 stats.json；
+    group_comparison / correlation_matrix / hypothesis_tests / visualizations 曾经置 null）。"""
     k = str(key).lower()
     art = info["artifacts"]
     if k == "required_files":
@@ -1465,15 +1665,22 @@ def _contract_value(key, spec, info):
             if p and os.path.exists(p):
                 vals.append(os.path.relpath(p, outdir).replace("\\", "/") if outdir else rel_name)
         return vals
+    if any(w in k for w in ("query", "sql", "查询")):
+        return {q: {"ok": bool(v.get("ok")), "n_rows": v.get("n_rows", len(v.get("rows") or [])),
+                    "file": v.get("file"), "error": v.get("error")}
+                for q, v in (info.get("queries") or {}).items()}
+    if any(w in k for w in ("clean", "清洗")):
+        return art.get("clean_rows")
     if any(w in k for w in ("report", "markdown", "报告", "md")):
         return art.get("report")
-    if any(w in k for w in ("chart", "figure", "plot", "图")):
+    if any(w in k for w in ("chart", "figure", "plot", "visual", "图")):
         return [c["rel"] for c in info["charts"]]
-    if any(w in k for w in ("stat", "metric", "result", "table", "统计", "结果")):
+    if any(w in k for w in ("quality", "质量")):
+        return art.get("report")
+    if any(w in k for w in ("stat", "metric", "result", "table", "group", "compar", "test", "hypoth", "correl",
+                            "regress", "ols", "descript", "anova", "统计", "结果", "检验", "比较", "相关", "回归", "描述")):
         return art.get("stats")
-    if any(w in k for w in ("clean", "清洗", "quality", "质量")):
-        return art.get("clean_rows")
-    if any(w in k for w in ("log", "log_", "日志", "trace")):
+    if any(w in k for w in ("log", "日志", "trace")):
         return art.get("run_log")
     if any(w in k for w in ("code", "script", "代码")):
         return "scripts/run_analysis.py"
@@ -1484,9 +1691,8 @@ def _contract_value(key, spec, info):
     if any(w in k for w in ("source", "来源", "evidence", "证据")):
         return info["evidence"]
     if any(w in k for w in ("answer", "作答", "qa", "response", "逐题")):
-        return [{"question_id": a.get("question_id"), "answer": a.get("answer")} for a in (info.get("answers") or [])]
-    if any(w in k for w in ("query", "sql", "查询")):
-        return {q: {"ok": bool(v.get("ok")), "n_rows": v.get("n_rows", len(v.get("rows") or [])), "file": v.get("file")} for q, v in (info.get("queries") or {}).items()}
+        return [{"question_id": a.get("question_id"), "answer": a.get("answer"), "key_numbers": a.get("key_numbers") or []}
+                for a in (info.get("answers") or [])]
     return None
 
 

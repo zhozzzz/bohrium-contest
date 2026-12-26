@@ -1,4 +1,4 @@
-﻿# SUBMISSION｜多步骤科研数据分析 Skill（data-analysis-flow，v2）
+﻿# SUBMISSION｜多步骤科研数据分析 Skill（data-analysis-flow，v3）
 
 ## 好任务
 
@@ -50,3 +50,13 @@
 **v1 → v2 改了什么（首投 62.33 的病因对照）**：① 报告/result 回答案例具体问题（`answers.json` → 报告第一章 + `result.answers` + `summary`）；② `SKILL.md` 改为绝对路径命令（`$SKILL_DIR` 自动定位），删除“改 `/input/case.json`”；③ 整数编码类别列（Wine `class`、Iris `species`）不再当连续数值，分组比较不再丢；④ 新增 `--sql-file` 让分析者写 JOIN SQL 并在库上执行、结果落盘；⑤ 统计严谨性：Holm 校正、方差齐性粗检、缺失填补敏感性对照，删掉“不做多重比较校正/多表不自动 join”的自我放弃表述。
 
 **局限**：OLS 未做共线性/残差正态/异方差正式检验（只在敏感性里做完整案例对照）；不自动 join 多表；纯 Python 的 t/F/χ² p 值与 scipy 可能有 1e-6 级差异。**以上均为本地合成数据自测，没有官方对照实验数据，不报任何官方基准分。**
+
+## v3 修订（按只读诊断，只改三处 + 最小文档同步）
+
+| 改动 | 改前（v2，66.67） | 改后（v3） |
+|---|---|---|
+| **F1 无表头识别**（`read_csv` + `.data` 后缀 + 列名线索） | UCI 原始无表头快照（Iris `bezdekIris.data`、Wine `wine.data`）首行被当表头吃掉：150→149 / 178→177 行，列名成 `"5.1"`/`"2.38"`，分组与因变量靠猜；`.data` 后缀不被扫描 | `looks_like_header` 判首行（全数值或 ≥70% 数值+低基数类标 → 无表头）并保留首行；默认列名 `col1..colN`、末列类别字符串 `species`、首列整数编码 `class`；同目录 `.names`/README/`data_dictionary.json`/`case.columns` 列数匹配时用真名；`.data` 纳入扫描（`.names`/字典不误当数据）；有表头文件（Concrete）走原路径 |
+| **F2 契约字段映射**（`_contract_value` 顺序/覆盖） | `cleaned_table`→`stats.json`（应 clean_rows.csv）；`sql_results`/`query_results`→`stats.json`；`group_comparison`/`correlation_matrix`/`hypothesis_tests`/`visualizations`→`null` | 顺序改为 query/sql → clean → report → chart/visual → stat/group/compar/test/hypoth/correl/regress/ols/descript → 其余；六类字段均指向真实存在文件/列表（不再 null） |
+| **F3 内嵌 SQL 查询**（`read_sqlite`） | case 内嵌 `queries` 只留 `rows[:200]` 前 200 行、不落文件、无 `n_rows`（>200 行会报 200） | 与 `--sql-file` 路线对齐：`n_rows` 记真实行数、完整结果写 `query_results/<qid>.csv`、`rows` 预览仍截 200 行；SQL 报错仍写 `error` 不崩 |
+
+**本地合成自测（全部非官方数据、非官方分数）**：Concrete 1030 有表头不变（字段/行数/相关/OLS/分组数值与改前逐项一致）；Iris 无表头 150 行全保留、列名不再出现数字串、`species` 被当分组变量（带模拟 README 列名时用真名）；Wine 无表头 178 行全保留、`class` 判 categorical、OLS 因变量不再是 `"2.38"`；`.data` + 干扰 `.names`/字典可读且不误判；15 键契约探测全部指向真实文件/列表、顶层无说明串；内嵌查询 500 行落盘 500 行、`n_rows=500`、预览 200 行，坏 SQL 记 `error`；带 `answers.json` 的 Concrete 与 SQLite 例 `check_output` PASS；原 6 项边界用例不回归。脚本/测试数据在本地 `diag`，不在包内。

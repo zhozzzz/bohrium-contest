@@ -71,6 +71,7 @@
 | `check_report.json` | 自查结果（`ok`、`issues`、`notes`、`checked_numbers`、`contract_keys`） |
 
 `result.json` 固定字段：`case_id / status / task / artifacts{report,stats,clean_rows,rules,run_log,result_json,charts[],query_results[],required_files?} / summary[]（逐题答案在前 + 统计结论）/ questions[] / answers[] / data_files[{rel,rows,cols,sha}] / rows_raw / cols_raw / rows_clean / cols_clean / cleaning[] / stats_path / charts[{file,rel,title}] / queries{id:{ok,rows,error,file}} / evidence{data,rules,stats,clean_rows,run_log,code,kit_sha256,run_script_sha256,answers_file,queries} / uncertainty[] / change_log[]`；再加上 `output_contract` 的字段与 `output_contract_notes`。
+`result.json` v3.2：顶层 `output_contract` 原样保留 case 的契约对象（与 case.json 完全相等）；`status=partial` 的常见原因——无 `answers.json`（有 `questions` 时）、空表/读表失败、清洗后行或列塌缩（0 行/0 列，或输入 ≥50 行掉到 <20%）；`check_output.py` 会把「原对象缺失/不一致」与「契约字段缺失/是说明文字」都记为 FAIL。
 
 ## 6. 常见错误对照
 
@@ -78,13 +79,17 @@
 |---|---|
 | `status=partial`，uncertainty 写“no table found” | 输入目录没有可读表格：确认数据路径（`--input` 指到含数据文件的目录） |
 | `status=partial`，“主表只有表头、0 行” | 数据被截断或筛选：换文件或用正确 csv |
+| `status=partial`，“清洗后行/列异常塌缩” | 清洗后 0 行 / 0 列，或输入 ≥50 行但掉到 <20%：看 `run_log.txt` 的类型判定与清洗后行列数；多为无表头列名/类型认错（有 `.names`/README 时确认列数与列数一致并被采用） |
+| 无表头 `.data` 的列名从哪来 | 默认 `col1..colN`（末列类别字符串 `species`、首列 2–10 个整数编码 `class`）；或取 case 的 `columns/column_names/fields/header`、同目录 `.names`/README/`data_dictionary.json`（数量须等于列数；采用时会同步重建行的键，`run_log.txt` 记「采用材料线索（并同步行键）」） |
 | 报告说“回归未完成：设计矩阵奇异” | 自变量完全共线（如 id 与行号、和=常数的列）：看 `dropped_collinear`，或 `--target` 换因变量 |
 | `groups` 为空 | 没有 2–12 水平的类别列（或类别列唯一值太多被当 text）；整数编码类别列没被判出 → `--group-by 列名` |
 | `check_output.py` FAIL “报告里找不到 …” | 报告被手改过；重跑 `run_analysis.py`（数字必须由 stats.json 生成） |
 | `check_output.py` FAIL “缺 output_contract 字段” / “契约字段值像说明文字” | 不要改 `/input/case.json`（只读）：契约字段由 `build_result` 自动映射，未识别的置 `null` 并在 `output_contract_notes` 说明；自定义文件名放 `required_files` |
 | `check_output.py` FAIL “result.json.answers 为空” / “缺「## 逐题结论与依据」” | 写 `/app/work/answers.json`（§8）后加 `--answers` 重跑 |
 | `check_output.py` FAIL “output_contract 指定文件 X 不存在” | `required_files` 里的文件名要有对应产物可复制（report→报告、clean→清洗数据、stat/metric→stats.json、rule→rules.json、log→run_log）；查 `artifacts.required_files` |
+| 契约字段值不对 / 想知道某个 key 会指到哪 | `_contract_value` 的顺序（v3）：`required_files` → `query/sql/查询`→`queries` 字典（每条 ok/n_rows/file）→ `clean/清洗`→`clean_rows.csv` → `report/markdown/报告/md`→`report.md` → `chart/figure/plot/visual/图`→图表列表 → `quality/质量`→`report.md` → `stat/metric/result/table/group/compar/test/hypoth/correl/regress/ols/descript/anova/统计/结果/检验/比较/相关/回归/描述`→`stats.json` → `log`→`run_log.txt` → `code/script`→`scripts/run_analysis.py` → `summary/conclusion`→`conclusions` → `uncertain`→`uncertainty` → `source/evidence`→`evidence` → `answer/作答/qa/逐题`→`answers`；仍认不出→`null` 并写 `output_contract_notes` + `uncertainty`（不编造） |
 | SQL 查询失败 | 查询写错或表名不对：`queries.<id>.error` 有原文；流程继续 |
+| SQL 结果要不要做显著性检验 | SQL 汇总只进 `queries`/`query_results`，**不自动参与主表分组检验**；要对连接/分组变量做检验，用行级明细 CSV 另起一个输入目录当 `--input` 跑，或在 `answers.json` 如实写「仅描述性比较、未做显著性检验」，不得编造 p 值 |
 | 图表 0 张 | 没有数值列，或用了 `--no-charts` |
 
 ## 7. 依赖与版本

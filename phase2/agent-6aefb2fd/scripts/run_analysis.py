@@ -124,7 +124,7 @@ def _primary_data(indir, case, log):
     out = []
     for p in hits:
         ext = os.path.splitext(p)[1].lower()
-        if ext in (".csv", ".tsv", ".txt"):
+        if ext in (".csv", ".tsv", ".txt", ".data"):
             out.append(("table", p))
         elif ext in (".db", ".sqlite", ".sqlite3"):
             out.append(("sqlite", p))
@@ -234,11 +234,22 @@ def run(args):
             try:
                 if kind == "table":
                     flds, rows = K.read_csv(path)
+                    if K.is_synth_fields(flds):
+                        log.append("无表头数据 %s：保留首行（%d 行），默认列名 %s" % (os.path.basename(path), len(rows), ", ".join(flds)))
+                        hints = K.header_hints(indir, path, case, ncols=len(flds))
+                        if hints and len(hints) == len(flds):
+                            # v3.1：改列名的同时必须重建 rows 的 key（否则后续按新列名取值全是空）
+                            old_flds = list(flds)
+                            flds = list(hints)
+                            rows = [{nk: r0.get(ok, "") for nk, ok in zip(flds, old_flds)} for r0 in rows]
+                            log.append("无表头列名采用材料线索（并同步行键）：%s" % ", ".join(hints))
+                        elif hints:
+                            log.append("列名线索数（%d）≠ 列数（%d）：放弃采用，保留默认名" % (len(hints), len(flds)))
                 elif kind == "json":
                     flds, rows = K.read_json_table(path)
                 else:
                     sqlite_paths.append(path)
-                    tbs, qres = K.read_sqlite(path, K.case_queries(case))
+                    tbs, qres = K.read_sqlite(path, K.case_queries(case), outdir=outdir)
                     for qid, v in qres.items():
                         v.setdefault("n_rows", len(v.get("rows") or []))
                         info["queries"].update({qid: v})
@@ -305,6 +316,12 @@ def run(args):
         info.update({"clean_log": log_c, "imputed": imputed, "outliers": outliers, "dropped": dropped})
         info["profile_after"] = K.profile(cfields, crows, ctypes)
         log += ["清洗：%s" % e["rule"] for e in log_c]
+        # v3.1 清洗塌缩兜底闸：空表 / 有效列 0 / 输入 ≥50 行但清洗后掉到 <20% → 强制 partial + uncertainty
+        n_in, n_out, m_in, m_out = len(rows), len(crows), len(fields), len(cfields)
+        log.append("清洗后：%d 行 × %d 列（清洗前 %d × %d）" % (n_out, m_out, n_in, m_in))
+        if n_out == 0 or m_out == 0 or (n_in >= 50 and n_out < 0.2 * n_in):
+            status = "partial"
+            un.append("清洗后行/列异常塌缩（清洗前行数 %d → 后 %d，列数 %d → %d）：请检查列名/类型识别与清洗规则（R2_dedup 是否把非完全重复行当重复、R5 是否把整列当缺失丢弃）；已写出中断前产物，不得当成功结果使用" % (n_in, n_out, m_in, m_out))
         stats = K.analyze(cfields, crows, ctypes, targets=targets)
         try:
             sens = K.complete_case_sensitivity(fields, rows, types, stats)
@@ -370,6 +387,8 @@ def run(args):
             chlog.append({"step": "answers", "what": "逐题作答 %d 条（%s）" % (len(answers), ans_path)})
         else:
             un.append("未找到 answers.json（--answers / <work>/answers.json）：报告与 result.json 的逐题作答为空，只有数字底座；请按 SKILL.md 第 3 步写 answers.json 后用 --answers 重跑。")
+            if questions:
+                status = "partial"  # v3.2：有 questions 但还没有非空 answers → 底座写 partial（作答应由 Agent 亲手写）
 
         # 不确定性条目
         un.append("缺失值处理：数值列中位数填补并加 flag_missing_* 标记列（会低估方差），类别列众数填补；缺失 >40% 的列整列丢弃。填补敏感性对照见报告 4.5 与 stats.json 的 sensitivity。")
@@ -442,6 +461,9 @@ def run(args):
         except Exception as e:  # noqa: BLE001
             un.append("契约文件名复制失败：%s: %s" % (type(e).__name__, e))
         res = K.build_result(case_id, case, info, status=status)
+        # v3.2：顶层也原样保留 case.output_contract 原对象（build_result 的 key→真值映射仍在顶层）
+        if isinstance(case.get("output_contract"), (dict, list)):
+            res["output_contract"] = case.get("output_contract")
         if info.get("contract_notes"):
             res["output_contract_notes"] = info["contract_notes"]
         json.dump(res, open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
@@ -466,7 +488,10 @@ def run(args):
             p_rep = os.path.join(outdir, "report.md")
             open(p_rep, "w", encoding="utf-8").write(K.build_report(case_id, case, info))
             info["artifacts"]["report"] = p_rep
-            json.dump(K.build_result(case_id, case, info, status="partial"), open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"),
+            _res_fb = K.build_result(case_id, case, info, status="partial")
+            if isinstance(case.get("output_contract"), (dict, list)):
+                _res_fb["output_contract"] = case.get("output_contract")
+            json.dump(_res_fb, open(os.path.join(outdir, "result.json"), "w", encoding="utf-8"),
                       ensure_ascii=False, indent=1, default=str)
         except Exception as e2:  # noqa: BLE001
             print("fallback 写入也失败：%s" % e2)
