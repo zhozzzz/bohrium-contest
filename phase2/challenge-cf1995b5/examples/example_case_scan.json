@@ -31,5 +31,13 @@
   ]
  },
  "n_candidates": 3,
- "notes": []
+ "notes": [],
+ "materials": [],
+ "material_notes": [],
+ "contract_conflicts": [],
+ "candidate_versions": [
+  "P1",
+  "P2",
+  "P3"
+ ]
 }

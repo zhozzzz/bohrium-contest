@@ -10,6 +10,8 @@
  },
  "summary": {
   "title": "方案A：浓度梯度 + 阳性/溶剂对照",
+  "version": "P1",
+  "plan_origin": "candidate_rank",
   "n_hypotheses": 1,
   "n_controls": 4,
   "n_steps": 6,
@@ -19,9 +21,13 @@
   "budget_cap": 5000.0,
   "time_limit_min": 480.0,
   "n_candidates": 3,
-  "best_candidate": "方案A：浓度梯度 + 阳性/溶剂对照"
+  "best_candidate": "方案A：浓度梯度 + 阳性/溶剂对照",
+  "final_candidate": "P1",
+  "n_materials": 0,
+  "revision_count": 0
  },
  "conflicts": [],
+ "suggestions": [],
  "selfcheck": {
   "plan_check": "PASS",
   "errors": [],
@@ -32,9 +38,103 @@
   "case: case.json",
   "candidates: 3, best=方案A：浓度梯度 + 阳性/溶剂对照"
  ],
+ "plan_origin": "candidate_rank",
+ "version": "P1",
+ "based_on": "",
+ "revision": [],
+ "revision_unresolved": [],
+ "sources": [
+  {
+   "kind": "input",
+   "path": "case.json",
+   "sha256": "49d4f72f971f8162f23aa059cfd61e3e77369c2073ca91dd5d5c62b965ba2a8b"
+  },
+  {
+   "kind": "script",
+   "path": "scripts/run.py",
+   "sha256": "22936e166315dc7c5bd9e326122ccd6891ab6b473bf6773bfd00cde954552336"
+  },
+  {
+   "kind": "script",
+   "path": "scripts/planlib.py",
+   "sha256": "9b82dc8afd7c389c77c6469b7f06fb94dcccd4cd116273b66b07d1abe0b522ac"
+  },
+  {
+   "kind": "script",
+   "path": "scripts/check_plan.py",
+   "sha256": "03fea159806d145a8d12330f85c4521af1945e194fec13cb98888a8abb0599d8"
+  },
+  {
+   "kind": "script",
+   "path": "scripts/render_plan.py",
+   "sha256": "b4c64801d62b7e8364e639da6d304a5b0ea31c11cda6d1875346c86609f9f6ce"
+  },
+  {
+   "kind": "plan_source",
+   "ref": "IL-6 ELISA 试剂盒说明书",
+   "locator": "kit insert §6 操作步骤"
+  },
+  {
+   "kind": "plan_source",
+   "ref": "设备手册 BioTek Synergy H1",
+   "locator": "p.32 量程与温度"
+  },
+  {
+   "kind": "plan_source",
+   "ref": "预实验记录 EXP-2026-11-03",
+   "locator": "work/exp_note.md#LPS"
+  }
+ ],
+ "contracts": {
+  "time_limit_min": 480.0,
+  "budget_cap": 5000.0,
+  "currency": "CNY",
+  "prices": {
+   "化合物X储备液": 600.0,
+   "LPS": 450.0,
+   "DMSO": 120.0,
+   "THP-1 细胞与培养基": 900.0,
+   "IL-6 ELISA 试剂盒": 1800.0
+  },
+  "booking": {
+   "酶标仪": 120.0,
+   "CO2 培养箱": 300.0
+  },
+  "domains": {
+   "孵育温度": [
+    20.0,
+    25.0,
+    37.0
+   ],
+   "细胞密度": [
+    5000.0,
+    10000.0,
+    20000.0
+   ],
+   "levels": [
+    0,
+    1,
+    10,
+    100
+   ]
+  },
+  "files": []
+ },
+ "missing_required_files": [],
+ "output_contract": {
+  "must_include": [
+   "experimental_plan",
+   "evidence_and_risks",
+   "confirmations"
+  ]
+ },
  "must_include": [
   "experimental_plan",
   "evidence_and_risks",
   "confirmations"
- ]
+ ],
+ "output_contract_notes": {
+  "must_include": "kept as required section list; actual content is in plan.json / plan.md"
+ },
+ "required_files": []
 }

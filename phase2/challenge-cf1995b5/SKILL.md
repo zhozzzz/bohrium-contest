@@ -1,64 +1,97 @@
 ---
 name: experiment-plan-architect
-description: 把研究目标/案例材料变成可排期、可执行、可复核的实验方案：六类要素（假设与变量、对照组、设备材料、时间成本、参数范围、风险与异常）齐全，自动做排期关键路径、预算合计、参数允许域检查、候选方案比较排序；一条命令 run.py 产出 plan.json / plan.md / plan_check.json / plan_compare.json / result.json。适用于 case.json 里带候选方案（如 3 个版本）或需要从材料起草方案的实验设计任务。
+description: 把研究目标/案例材料变成可排期、可执行、可复核的实验方案；支持 {version,plan} 候选解包、按 organizer 有限域/预算/排期/booking 契约做可审计修订、硬校验（V1–V12 + BOOKING）、材料与来源抽取、版本/变更记录；脚本只是工具，Agent 必须按 errors/uncertainty 继续读材料、改方案、重检，不能跑一次就交差。
 ---
 
 # 实验方案生成与优化（experiment-plan-architect）
 
 ## 什么时候用
 
-任务要求"给出实验方案/比较或优化几个候选方案/说明依据与风险"，输入在 `/input`（`case.json` + `task.md` 及材料），输出写 `/app/output`。
-**不要复述目标、不要写"准备样品—设置对照—检测分析—统计分析"这种通用流程**；要写成能排期、能执行、能被同行复核的方案。
+任务要求“给出/比较/优化实验方案”“根据预算变化或条件不可用调整方案”，输入在 `/input`（`case.json`、`task.md` 及材料），输出写 `/app/output`。
+不要复述目标，不要写“准备样品—设置对照—检测分析—统计分析”的通用流程；要写成能排期、能执行、能被同行复核的方案。
 
-## 一条命令
+## 重要：这是人机配合，不是一条命令交差
 
-```bash
-python scripts/run.py                     # 默认 --input /input --out /app/output --work /app/work
-# 或： python scripts/run.py --input /input --out /app/output --work /app/work [--plan /app/work/plan.json]
-```
+题面给 64 次模型请求 / 900 秒；`run.py` 只负责解包、排序、确定性修订、读材料、硬校验和出初稿。**`status=partial` 或 `rc=6` 不是停手信号**；只要 `plan_check.json` 的 `errors`/`uncertainty` 里还有能根据材料修正的问题，就必须继续：
 
-它做四件事：读 `case.json` 认约束（时间上限 / 预算上限 / 单价表 / 设备排期 / 参数允许域 / 候选方案）→ 有候选就**比较排序**（先可行、再比预算与关键路径），没有就用你写的 `/app/work/plan.json` → `check_plan.py` 复核（V1–V12）→ 渲染 `plan.md` 并写 `result.json`。
-产物都在 `/app/output`：`plan.json`（最终方案）、`plan.md`（人读）、`plan_check.json`、`case_scan.json`、`result.json`；有候选时还有 `plan_compare.json/.md`。
+1. **跑初稿**：
+   ```bash
+   SKILL=/skills/weekly-skill
+   if [ ! -f "$SKILL/scripts/run.py" ]; then
+     SKILL=$(dirname "$(dirname "$(find /skills -name run.py 2>/dev/null | head -1)")")
+   fi
+   python3 "$SKILL/scripts/run.py" --input /input --out /app/output --work /app/work
+   ```
+   它会读 `/input` 下 JSON/CSV/TSV/MD/TXT（及可抽取的 PDF）、解包候选、读 organizer 契约、选优/修订、跑 V1–V12 + BOOKING、写 `plan.json/plan.md/plan_check.json/case_scan.json/plan_compare.*` 和 `result.json`。
+2. **Agent 亲手补科学内容**：读 `plan_check.json` 的 `errors`、`warnings`、`suggestions` 和 `result.json` 的 `uncertainty`；再读 `/input` 里材料原文。脚本只能改有限域 setpoint、换显式替代设备/材料、裁 marked optional 步骤、合并同 case 其他版本/材料里已有的 controls/sources/basis/confirmations；**脚本不能替你判断假设价值、对照是否合适、参数依据是否成立**。这些由你在 `/app/work/plan_draft.json` 编辑（或 `--plan` 指定文件）——先把上一轮输出的 `plan.json` 复制为 `/app/work/plan_draft.json` 后修改；**新增/编辑科学内容请改 `assets/plan_schema.json` 定义的字段（步骤里脚本自带的 `parallel_group`/`booked_min` 等辅助字段可保留，不必删）**——再跑：
+   ```bash
+   SKILL=/skills/weekly-skill
+   if [ ! -f "$SKILL/scripts/run.py" ]; then
+     SKILL=$(dirname "$(dirname "$(find /skills -name run.py 2>/dev/null | head -1)")")
+   fi
+   python3 "$SKILL/scripts/run.py" --input /input --out /app/output --work /app/work \
+     --plan /app/work/plan_draft.json
+   ```
+   `run.py` 默认**不**静默复用 `/app/work/plan.json` 或上一轮脚本产物；只有显式 `--plan` 或 `/app/work/plan_draft.json` 才会当草稿。`result.json.plan_origin` 会写来源。
+3. **收尾**：确认 `plan_check.json` 无硬 error、预算/时间/booking/参数域无越界、`result.json` 的 `required_files` 无缺失、`sources`/`contracts`/`revision` 已填写、确认项/不确定性已如实写。**`--plan` 重跑后脚本会自动刷新 `required_files` 复制件；交付前仍抽查 `submitted_plan.json`（或契约指定方案文件）与 `plan.json` 内容一致（sha256/字节）。** 仍有能修项就继续改；确实不能修才保留 `partial` 并写清缺什么。
+
+`plan_check FAIL` 或 `status=partial` 时绝对不能假装成功；但**非阻断**的 `warnings`/材料读取提示可以留在 `uncertainty` 中，不应把已满足核心条件的方案改判 `partial`。预算/时间/booking/参数域越界、V1–V12 硬规则 error、核心方案文件缺失或 `required_files` 缺失，才是 `partial`。
 
 ## 两条路径
 
-**A. case 里有候选方案**（`candidate_plans`/`plans`/`versions` 等）：直接跑 `run.py`；看 `plan_compare.md` 选出推荐方案（`plan.json`）。
-若所有候选都有硬伤，在最终回答里**逐条列出冲突**（哪个方案、哪条规则、数字），并说明要改什么 —— 不要假装都可行。
+**A. case 里有候选方案**（`candidate_plans`/`plans`/`versions`）：支持完整 plan dict，也支持 `{version|version_id|id, plan|content|draft}` 包装。`run.py` 保留版本、比较排序；best 不可行时做**有证据的确定性修订**并重检，`plan_compare.json/md` 同时保留原最佳和修订版。若仍不可行，按上面第 2 步让 Agent 补科学内容。
 
-**B. 没有候选，要你起草**：先读 `/input/case.json` 与 `/input/task.md`（以及材料里的设备手册/说明书/历史记录），按 `assets/plan_schema.json` 写 `/app/work/plan.json`，再跑 `run.py`。
-`plan_check.json` 的 `errors` 必须清零后才算完成；`warnings` 能改就改（改不了就在文字里说明）。
+**B. 没有候选**：读 `/input` 材料后，按 `assets/plan_schema.json` 写 `/app/work/plan_draft.json`，用 `--plan` 跑；`plan_check.json` 的 errors 清零才算完成。`warnings` 能改就改，改不了写进文字和 `uncertainty`。
 
-## 方案里必须有的六类要素（check_plan 逐条查）
+## 修订规则（只做有证据的修改）
+
+- 参数 setpoint 越出 `case`/材料给出的离散允许域或 `[min,max]`：改到最近允许值/夹取，写 `revision: {field, old, new, reason, source, impact}`。
+- booking/预算/时间超限：只当候选或材料**显式给出**可替代设备、规格、单价、成本更低的材料，或步骤标了 `optional` 时才替换/裁剪；重算关键路径/预算/booking；没有明确替代项就标 `unresolved`，编造价格/时长/设备一律禁止。
+- **有材料依据的并行化**：若某步骤的 `materials`/输入不依赖前序步骤产出，可把它的 `depends_on` 改为 `[]` 实现并行（写进 `revision` 的 `old/new/reason/source/impact`），不编造时长、不改其它步骤顺序。
+- V4/V8 basis/V9/V11/V12/V2/V10 缺失：只从**同一 case 的其他候选版本或输入材料已有原文**合并/引用，并带 source 定位；不编文献、不编依据、不编确认项。
+- 所有改动写 `plan.json` 的 `revision`/`change_log`、`version`/`based_on`；`plan.md` 渲染修订记录；`plan_compare` 保留原最佳 vs 修订版。
+- 材料或契约与 case 冲突：记录 `contract_conflicts`，采用更具体/更晚的 organizer 契约文件；把你的冲突/不确定性说明写进草稿顶层 `uncertainty`（字符串数组）或 `notes`（`run.py` 会把两者汇入 `result.json.uncertainty`，不改变 `status`）；需要确认的事项写 `confirmations`（渲染进 plan.md）；不要悄悄覆盖。
+
+## 方案里必须有的六类要素（`check_plan` 硬规则）
 
 | 要素 | 要求 | 规则 |
 |---|---|---|
-| 假设与变量 | 每条假设有 `statement` + `falsified_if`；变量分 `independent`/`dependent`/`controlled`/`confounder`，每个有操作定义、测量方式、单位；假设挂到变量名上 | V1–V3, V10 |
-| 对照组 | ≥2 个，且至少一个非空白（阳性/阴性/溶剂/剂量梯度）；每个写清排除什么混杂 | V4 |
+| 假设与变量 | 每条假设 `statement` + `falsified_if`；变量分 `independent`/`dependent`/`controlled`/`confounder`，每个有操作定义、测量、单位；假设挂变量名 | V1–V3, V10 |
+| 对照组 | ≥2 个，且至少一个非空白（阳性/阴性/溶剂/剂量梯度）；每个写排除什么混杂 | V4 |
 | 设备材料 | 设备有型号/量程/可替代项；材料有规格/数量/单价；步骤引用设备 id | V5, V7 |
-| 时间成本 | 每步 `duration_min` + `depends_on`；关键路径总时长 ≤ 时间上限；预算合计 = Σ qty×单价 ≤ 上限 | V5–V7 |
-| 参数范围 | 每个参数 `range` + `setpoint` + `basis`；setpoint 在区间内，且在 case 给的离散允许域内 | V8 |
-| 风险和异常 | ≥3 条失败模式，每条有观察信号、阈值、处置、替代路径、止损点 | V9 |
-| 依据与确认 | 来源带定位（文件/页/段）；安全/伦理/设备排期/专家确认项单列；假设前提单列 | V11–V12 |
+| 时间成本 | 每步 `duration_min` + `depends_on`；关键路径 ≤ 时间上限；预算 ≤ 上限（取契约与 plan 更严者）；booking 不超 | V5–V7, BOOKING |
+| 参数范围 | 每个参数 `range` + `setpoint` + `basis`；setpoint 在区间且在离散域 | V8 |
+| 风险和异常 | ≥3 条失败模式；每条有 mode/signal/threshold/mitigation/fallback/stop_loss | V9 |
+| 依据与确认 | sources 每条有 ref + locator（页/段/行）；安全/伦理/设备/专家确认或假设前提单列 | V11–V12 |
 
-## 规则
+`check_plan` 的 V1–V12 + BOOKING 是**硬规则**：预算/时间/booking/参数域越界必须是 errors；不得用 warning 掩盖。`V4/V8 basis/V9/V11/V12` 已从旧版 warning 改为 errors；缺内容时按上面的“只合并已有原文”处理，宁可诚实 `partial`，不伪造。
 
-1. **数字要自己算对**：排期 = `depends_on` 的最长路径（不是所有步骤时长相加）；预算 = Σ 数量×单价，单价取 case 的价目表。`run.py` 会算好，别手抄错。
-2. **参数别越界**：case 给了离散允许域（如温度 20/25/37）就不能写 28；超区间要在 `plan.json` 改到允许值，并在文字里说明改了什么。
-3. **约束冲突 ≠ 忽略**：时间/预算/排期超了，`plan_check` 报 V6/V7/V8；要么改参数/减步骤/并行化，要么在最终回答里明确写"该方案不可行，需要放宽 X 或压缩 Y"。
-4. **依据要可查**：`sources` 写文件/手册/文献 + 定位；没有依据的数字写进 `assumptions`，别写成事实。
-5. **不替代安全/伦理审查**：涉及生物安全、动物/人体伦理由、危化品、设备排期的写进 `confirmations`，不要写成已批准。
-6. **材料缺失时说清缺什么**：没有价目表/没有时间上限 → 在最终回答里写明"缺 X，预算/排期无法判定"，`uncertainty` 里也有。
+## 读材料与契约
 
-## 自查顺序（出错时）
+`run.py` 会扫描 `/input` 下 JSON/CSV/TSV/MD/TXT/PDF（`case.materials` 引用的文件也读；跳过 `case.json`/`task.md`；单文件/数量有上限；PDF 抽不到记 `uncertainty`）。它会：
+- 把外部 `contracts.json` 的 `time_limit_min`/`budget`/`prices`/`booking`/`parameter_domains` 合入 `case_scan` 和 `constraints`；
+- 从材料/候选中抽取 sources/confirmations/assumptions（已有原文，不生成）；
+- 在 `result.json` 顶层写 `sources`（输入材料+脚本 sha256）、`contracts` 摘要、`revision`/`version`。
 
-`python scripts/check_plan.py --plan /app/output/plan.json --case /input/case.json --out /tmp/c.json` →
-有 `V6/V7/V8` → 时间/预算/参数冲突，改 `plan.json` 对应字段；有 `V1–V5/V9/V10` → 缺要素；
-`case_scan.json` 里 `prices/booking/domains/candidates` 为空 → 字段名没认出来，用 `--case` 指定或把值直接写进 `plan.json`（`budget.cap`、`materials[].unit_price`、`parameters[].range`）。
+`case_scan.json` 会显示读到的 `time_limit_min`/`budget_cap`/`prices`/`booking`/`domains`/`n_candidates`/`candidate_versions`/`materials`/`material_notes`/`contract_conflicts`。若为空，先检查材料路径/字段名，不要直接说“没有约束”。
 
-## 依赖
+## 输出契约
 
-Python 3 标准库（json/csv/re/argparse/subprocess），无第三方包。
+`result.json` 保留 `case_id/status/artifacts/summary/conflicts/selfcheck/uncertainty/change_log`，并新增：
+- `output_contract` 原样保留；顶层已知键填**真实产物路径/字段**（如 `experimental_plan`→`plan.json`，`evidence_and_risks`→`plan.md`，`confirmations`→`plan.json`）；未知键置 `null` + `output_contract_notes`；`must_include` 列表保留为必需章节清单（无法映射的说明串置 null+notes）。
+- `required_files` 非默认名每次重跑强制从真实产物刷新（含改名的 result 复制件）；缺失列在 `missing_required_files` 并把 status 降 `partial`。
+- `sources`（输入材料/脚本 sha256/plan sources）、`contracts`（时间/预算/价格/booking/domains 摘要）、`plan_origin`、`version`、`based_on`、`revision`、`revision_unresolved`。
+- `status=success` 只在核心方案文件已生成、V1–V12/BOOKING 无 error、预算/时间/booking/参数域无越界、required files 齐全时；其他非阻断提示只留在 `warnings`/`uncertainty`，不自动降 `partial`。
 
-## 更多
+## 自查顺序
 
-`assets/plan_schema.json`（字段模板）｜`examples/`（合成案例的输入、输出与比较表；本地试跑，不是官方定测）｜`SUBMISSION.md`
+1. 看 `case_scan.json`：材料/契约认到了吗？`n_candidates` 与版本对了吗？
+2. 看 `plan_check.json` 所有 `errors`：先修 V1–V12 结构/硬约束/BOOKING；再修 V11/V12/来源定位。修订参数后检查 `steps[].params` 与 `parameters[].setpoint` 已同步，**并人工把 `steps[].name`/说明文字里的旧温度等数字改一致**（写进 `revision` 或 `change_log`）。
+3. 看 `result.json`：`plan_origin`、`version`、`revision`、`sources`、`contracts`、`missing_required_files` 是否真实；`output_contract` 是否未被说明串污染。
+4. 再读 `/input` 原始材料，确认假设/对照/参数/风险的科学内容真的来自材料，而不是脚本或模板。
+
+## 依赖与边界
+
+Python 3 标准库（json/csv/re/argparse/subprocess/hashlib）；PDF 文本用环境已有的 `pypdf`（没有就跳过并记 uncertainty）；无第三方依赖。本 Skill 不替代安全/伦理/供应商/设备排期审批，不声称真实实验室价格或未来响应；范围/局限写进 `SUBMISSION.md` 和 `uncertainty`。
+
+`assets/plan_schema.json`｜`reference.md`｜`examples/`（本地合成示例，不是官方固定案例结果）｜`SUBMISSION.md`

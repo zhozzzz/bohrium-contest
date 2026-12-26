@@ -1,5 +1,8 @@
 {
  "case_id": "synth-exp-001",
+ "candidate_id": "P1",
+ "version": "P1",
+ "based_on": "",
  "title": "方案A：浓度梯度 + 阳性/溶剂对照",
  "objective": "评估候选化合物 X 对 LPS 刺激的 THP-1 细胞 IL-6 分泌的抑制（剂量-效应）",
  "hypotheses": [
@@ -89,25 +92,29 @@
    "name": "空白对照",
    "type": "blank",
    "excludes": "培养基与板底背景信号",
-   "n": 3.0
+   "n": 3.0,
+   "source": ""
   },
   {
    "name": "阳性对照",
    "type": "positive",
    "excludes": "检测体系失效（试剂失活/加样漏加）",
-   "n": 3.0
+   "n": 3.0,
+   "source": ""
   },
   {
    "name": "溶剂对照（0.1% DMSO）",
    "type": "vehicle",
    "excludes": "DMSO 自身的细胞毒性与 IL-6 干扰",
-   "n": 3.0
+   "n": 3.0,
+   "source": ""
   },
   {
    "name": "未刺激对照（不加 LPS）",
    "type": "negative",
    "excludes": "基础分泌与 LPS 诱导不成立",
-   "n": 3.0
+   "n": 3.0,
+   "source": ""
   }
  ],
  "groups": [
@@ -152,7 +159,9 @@
     "M3"
    ],
    "params": {},
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   },
   {
    "id": "S2",
@@ -170,7 +179,9 @@
    "params": {
     "细胞密度": 10000
    },
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   },
   {
    "id": "S3",
@@ -189,7 +200,9 @@
    "params": {
     "LPS": 100
    },
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   },
   {
    "id": "S4",
@@ -206,7 +219,9 @@
     "孵育温度": 37,
     "CO2": 5
    },
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   },
   {
    "id": "S5",
@@ -224,7 +239,9 @@
    "params": {
     "孵育温度": 25
    },
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   },
   {
    "id": "S6",
@@ -238,7 +255,9 @@
    ],
    "materials": [],
    "params": {},
-   "parallel_group": ""
+   "parallel_group": "",
+   "optional": false,
+   "alternatives": ""
   }
  ],
  "equipment": [
@@ -248,7 +267,8 @@
    "model": "BioTek Synergy H1",
    "range": "OD 0–4.0，450 nm 滤光片",
    "alternatives": "Tecan Spark（需 450 nm 滤光片）",
-   "booked_min": null
+   "booked_min": null,
+   "alternative_for": ""
   },
   {
    "id": "E2",
@@ -256,7 +276,8 @@
    "model": "Eppendorf Research plus",
    "range": "0.5–10 / 10–100 / 100–1000 μL",
    "alternatives": "任意校准合格的同类移液器",
-   "booked_min": null
+   "booked_min": null,
+   "alternative_for": ""
   },
   {
    "id": "E3",
@@ -264,7 +285,8 @@
    "model": "Thermo 3111",
    "range": "37 °C，5% CO2",
    "alternatives": "同规格培养箱",
-   "booked_min": null
+   "booked_min": null,
+   "alternative_for": ""
   }
  ],
  "materials": [
@@ -274,7 +296,8 @@
    "spec": "10 mM in DMSO",
    "qty": 1.0,
    "unit": "支",
-   "unit_price": 600.0
+   "unit_price": 600.0,
+   "alternatives": ""
   },
   {
    "id": "M2",
@@ -282,7 +305,8 @@
    "spec": "1 mg，大肠杆菌 O111:B4",
    "qty": 1.0,
    "unit": "支",
-   "unit_price": 450.0
+   "unit_price": 450.0,
+   "alternatives": ""
   },
   {
    "id": "M3",
@@ -290,7 +314,8 @@
    "spec": "细胞培养级 100 mL",
    "qty": 1.0,
    "unit": "瓶",
-   "unit_price": 120.0
+   "unit_price": 120.0,
+   "alternatives": ""
   },
   {
    "id": "M4",
@@ -298,7 +323,8 @@
    "spec": "RPMI-1640 + 10% FBS，T25",
    "qty": 1.0,
    "unit": "套",
-   "unit_price": 900.0
+   "unit_price": 900.0,
+   "alternatives": ""
   },
   {
    "id": "M5",
@@ -306,7 +332,8 @@
    "spec": "96 孔，每人份标准曲线",
    "qty": 1.0,
    "unit": "盒",
-   "unit_price": 1800.0
+   "unit_price": 1800.0,
+   "alternatives": ""
   }
  ],
  "parameters": [
@@ -383,17 +410,20 @@
   {
    "ref": "IL-6 ELISA 试剂盒说明书",
    "locator": "kit insert §6 操作步骤",
-   "supports": "ELISA 步骤时长与判读"
+   "supports": "ELISA 步骤时长与判读",
+   "sha256": ""
   },
   {
    "ref": "设备手册 BioTek Synergy H1",
    "locator": "p.32 量程与温度",
-   "supports": "酶标仪量程与参数"
+   "supports": "酶标仪量程与参数",
+   "sha256": ""
   },
   {
    "ref": "预实验记录 EXP-2026-11-03",
    "locator": "work/exp_note.md#LPS",
-   "supports": "LPS 100 ng/mL 与细胞密度"
+   "supports": "LPS 100 ng/mL 与细胞密度",
+   "sha256": ""
   }
  ],
  "confirmations": [
@@ -423,5 +453,8 @@
   "currency": "CNY",
   "cap": null
  },
- "notes": ""
+ "notes": "",
+ "uncertainty": [],
+ "revision": [],
+ "change_log": []
 }

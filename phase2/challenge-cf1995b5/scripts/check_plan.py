@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""check_plan.py — 复核一份 plan.json（V1–V12）。
+"""check_plan.py — 复核一份 plan.json（V1–V12 硬规则 + BOOKING）。
 
-用法: python scripts/check_plan.py --plan plan.json [--case case.json] --out check.json
+用法: python scripts/check_plan.py --plan plan.json [--case case.json] [--input /input] --out check.json
 退出码 0 = PASS；5 = FAIL（errors 非空）。
 """
 import argparse
@@ -18,6 +18,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", required=True)
     ap.add_argument("--case", default="")
+    ap.add_argument("--input", default="", help="读取 input 下材料/契约，与 run.py 相同")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -25,7 +26,10 @@ def main():
     cons = {}
     if args.case and os.path.exists(args.case):
         case = planlib.load_json(args.case)
-        cons = planlib.extract_constraints(case)
+        docs = []
+        if args.input:
+            docs = planlib.read_materials(args.input, case, args.case).get("docs", [])
+        cons = planlib.extract_constraints(case, docs=docs)
     rep = planlib.check(plan, cons)
     json.dump(rep, open(args.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     st = rep["stats"]

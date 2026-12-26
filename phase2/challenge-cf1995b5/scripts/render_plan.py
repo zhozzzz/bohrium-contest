@@ -30,6 +30,10 @@ def render(plan, rep):
         a("- case_id：`%s`" % plan["case_id"])
     if plan.get("objective"):
         a("- 研究目标：%s" % plan["objective"])
+    if plan.get("version"):
+        a("- 版本：`%s`" % plan["version"])
+    if plan.get("based_on"):
+        a("- 基于：`%s`" % plan["based_on"])
     if rep:
         st = rep.get("stats", {})
         a("- 自检：**%s**（errors %d / warnings %d）；关键路径 %s min，预算 %s %s"
@@ -42,6 +46,17 @@ def render(plan, rep):
         for s in rep.get("suggestions", []):
             a("  - 🔧 %s" % s)
     a("")
+
+    if plan.get("revision"):
+        a("## 0. 版本修订记录（旧值 → 新值 / 原因 / 来源 / 影响）")
+        a("")
+        a("| 字段 | 旧值 | 新值 | 原因 | 来源 | 影响 |")
+        a("|---|---|---|---|---|---|")
+        for x in plan.get("revision", []):
+            a("| %s | %s | %s | %s | %s | %s |" % (
+                _t(x.get("field")), _t(x.get("old")), _t(x.get("new")), _t(x.get("reason")),
+                _t(x.get("source")), _t(x.get("impact"))))
+        a("")
 
     a("## 1. 假设（可检验 + 否证条件）")
     a("")

@@ -1,5 +1,7 @@
 {
   "case_id": "案例 id（可直接用 case.json 的 case_id）",
+  "version": "候选版本 id（如 v1/P1；修订版可写 P1-revised）",
+  "based_on": "修订时基于的原版本 id",
   "title": "方案标题",
   "objective": "研究目标（一句话）",
   "hypotheses": [
@@ -18,10 +20,12 @@
   "groups": [{"name": "G1", "condition": "处理条件", "n": 3}],
   "steps": [
     {"id": "S1", "name": "步骤名", "duration_min": 30, "depends_on": [], "equipment": ["E1"],
-     "materials": ["M1"], "params": {"温度": 25}}
+     "materials": ["M1"], "params": {"温度": 25}, "optional": false,
+     "alternatives": "显式可替代步骤/规格；没有就留空"}
   ],
   "equipment": [{"id": "E1", "name": "酶标仪", "model": "型号", "range": "量程", "alternatives": "可替代项/不可替代"}],
-  "materials": [{"id": "M1", "name": "试剂", "spec": "规格", "qty": 1, "unit": "盒", "unit_price": 0}],
+  "materials": [{"id": "M1", "name": "试剂", "spec": "规格", "qty": 1, "unit": "盒", "unit_price": 0,
+                 "alternatives": "显式替代材料/规格/单价（仅 organizer 价目表或材料给出时）"}],
   "parameters": [{"name": "温度", "unit": "°C", "range": [20, 37], "setpoint": 25, "basis": "设备手册/预实验/文献 + 定位"}],
   "readouts": [{"variable": "因变量名", "method": "…", "timepoint": "…", "criterion": "判据（数值）", "decision_rule": "判定规则"}],
   "risks": [{"id": "R1", "mode": "失败模式", "signal": "观察信号", "threshold": "阈值",
@@ -30,5 +34,10 @@
   "sources": [{"ref": "文件名/设备手册/文献", "locator": "页/段/行", "supports": "支持哪一条"}],
   "confirmations": [{"item": "待确认事项", "type": "safety|ethics|device|expert", "why": "为什么需要确认"}],
   "assumptions": ["假设前提（未确认的条件）"],
-  "constraints": ["已知约束（时间/预算/排期/安全）"]
+  "constraints": ["已知约束（时间/预算/排期/安全）"],
+  "uncertainty": ["可选：Agent 写的冲突/不确定性说明（非阻断，会汇入 result.json.uncertainty）"],
+  "revision": [{"field": "parameters[孵育温度].setpoint", "old": 37, "new": 25,
+                "reason": "V8 不在 organizer 允许域", "source": "case/contracts 参数允许域",
+                "impact": "只改参数；步骤/预算不变；需复核依据"}],
+  "change_log": ["修订记录（可与 revision 对应）"]
 }

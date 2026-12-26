@@ -1,12 +1,22 @@
-﻿#!/usr/bin/env python3
-"""planlib.py — 实验方案（plan.json）的归一、排期与预算计算、检查（V1–V14）、候选方案比较。
+#!/usr/bin/env python3
+"""planlib.py — 实验方案（plan.json）的归一、排期/预算/booking、检查（V1–V12+BOOKING）、
+候选版本解包/排序、材料/契约读取、确定性修订与变更记录。
 
 被 run.py / check_plan.py 调用；也可直接 `python scripts/planlib.py --help` 看函数清单（见文件末尾）。
 schema 以 SKILL.md 与 assets/plan_schema.json 为准；归一器容忍中英文与常见别名。
 """
+import copy
+import hashlib
 import json
 import math
+import os
 import re
+
+
+PLAN_WRAPPER_KEYS = ("plan", "content", "draft", "方案")
+PLAN_BODY_KEYS = ("hypotheses", "variables", "controls", "steps", "parameters", "readouts", "risks")
+MAX_MATERIAL_BYTES = 2_000_000
+MAX_MATERIAL_FILES = 40
 
 # ----------------------------------------------------------------- 读 / 挖
 def load_json(p):
@@ -70,21 +80,75 @@ def _as_list_of_dict(v):
     return [x for x in _list(v) if isinstance(x, dict)]
 
 
+def _norm_revision(x):
+    if isinstance(x, dict):
+        return {
+            "field": _get(x, "field", "path", "参数", "旧字段", default=""),
+            "old": _get(x, "old", "from", "旧值", default=""),
+            "new": _get(x, "new", "to", "新值", default=""),
+            "reason": _get(x, "reason", "why", "原因", default=""),
+            "source": _get(x, "source", "basis", "依据", "来源", default=""),
+            "impact": _get(x, "impact", "effect", "影响", default=""),
+        }
+    return {"field": "", "old": "", "new": "", "reason": str(x), "source": "", "impact": ""}
+
+
+def unwrap_candidate(raw):
+    """解开 {version/id, plan/content/draft} 包装；返回 (plan_dict, wrapper_meta)。"""
+    meta = {}
+    cur = raw
+    for _ in range(3):
+        if not isinstance(cur, dict):
+            break
+        inner = None
+        for wk in PLAN_WRAPPER_KEYS:
+            cand = _get(cur, wk)
+            if isinstance(cand, dict) and any(_get(cand, bk) is not None for bk in PLAN_BODY_KEYS):
+                inner = cand
+                break
+        if inner is None:
+            break
+        outer_id = _get(cur, "id", "candidate_id", "方案编号")
+        outer_v = _get(cur, "version", "version_id", "plan_version", "版本") or outer_id
+        outer_title = _get(cur, "title", "name", "标题", "方案名")
+        if outer_v is not None and meta.get("version") is None:
+            meta["version"] = outer_v
+        if outer_id is not None and meta.get("candidate_id") is None:
+            meta["candidate_id"] = outer_id
+        if outer_title is not None and meta.get("title") is None:
+            meta["title"] = outer_title
+        cur = inner
+    return cur, meta
+
+
 def normalize_plan(raw, case_id=None):
     """把任意写法的候选方案 dict 归一到 canonical plan。"""
+    raw, wm = unwrap_candidate(raw)
     if not isinstance(raw, dict):
         raw = {}
     g = lambda *names, default=None: _get(raw, *names, default=default)
     plan = {
         "case_id": g("case_id", "方案编号") or case_id or g("id"),
-        "title": g("title", "name", "label", "version", "标题", "方案名", default=""),
+        "candidate_id": g("candidate_id", "id", "方案编号", default=wm.get("candidate_id", "")),
+        "version": g("version", "version_id", "plan_version", "版本",
+                     default=wm.get("version", "") or g("candidate_id", "id", "方案编号", default="")),
+        "based_on": g("based_on", "parent", "derived_from", "from_version", default=""),
+        "title": g("title", "name", "label", "version", "标题", "方案名", default=wm.get("title", "")),
         "objective": g("objective", "goal", "aim", "目标", "研究目标", default=""),
         "hypotheses": [], "variables": [], "controls": [], "groups": [], "steps": [],
         "equipment": [], "materials": [], "parameters": [], "readouts": [], "risks": [],
         "sources": [], "confirmations": [], "assumptions": [], "constraints": [],
         "budget": {"currency": g("currency", default="CNY"), "cap": None},
         "notes": g("notes", "description", "说明", default=""),
+        "uncertainty": [], "revision": [], "change_log": [],
     }
+    for x in _list(g("uncertainty", "uncertainties", "不确定性", "不确定", default=[])):
+        if isinstance(x, str) and x.strip():
+            plan["uncertainty"].append(x.strip())
+    for x in _list(g("revision", "revisions", "changes", "修订", default=[])):
+        plan["revision"].append(_norm_revision(x))
+    for x in _list(g("change_log", "changelog", "修改日志", default=[])):
+        plan["change_log"].append(x if isinstance(x, str) else json.dumps(x, ensure_ascii=False))
     # hypotheses
     for h in _as_list_of_dict(g("hypotheses", "hypothesis", "假设")):
         plan["hypotheses"].append({
@@ -114,6 +178,7 @@ def normalize_plan(raw, case_id=None):
             "type": str(_get(c, "type", "kind", "类型", default="")).strip().lower(),
             "excludes": _get(c, "excludes", "purpose", "排除", "排除的混杂", "目的", default=""),
             "n": num(_get(c, "n", "replicates", "重复", "例数")),
+            "source": _get(c, "source", "merged_from", "origin", "来源", default=""),
         })
     for gp in _as_list_of_dict(g("groups", "groups_list", "分组", "组别")):
         plan["groups"].append({"name": str(_get(gp, "name", "名称", default="")),
@@ -134,6 +199,8 @@ def normalize_plan(raw, case_id=None):
             "materials": [str(x) for x in _list(_get(s, "materials", "reagent", "试剂", "耗材", default=[]))],
             "params": params if isinstance(params, dict) else {},
             "parallel_group": _get(s, "parallel_group", "parallel", "并行", default=""),
+            "optional": bool(_get(s, "optional", "can_drop", "可裁剪", "可省略", default=False)),
+            "alternatives": _get(s, "alternatives", "substitute", "替代", default=""),
         })
     # equipment
     for e in _as_list_of_dict(g("equipment", "devices", "设备", "仪器")):
@@ -144,6 +211,7 @@ def normalize_plan(raw, case_id=None):
             "range": _get(e, "range", "量程", "limits", default=""),
             "alternatives": _get(e, "alternatives", "substitute", "替代", "备选", default=""),
             "booked_min": num(_get(e, "booked_min", "booked", "占用分钟", "booking_min")),
+            "alternative_for": _get(e, "alternative_for", "for", "替代对象", default=""),
         })
     # materials
     for m in _as_list_of_dict(g("materials", "reagents", "consumables", "试剂", "材料", "耗材")):
@@ -154,6 +222,7 @@ def normalize_plan(raw, case_id=None):
             "qty": num(_get(m, "qty", "quantity", "数量", default=0.0)),
             "unit": _get(m, "unit", "单位", default=""),
             "unit_price": num(_get(m, "unit_price", "price", "单价", "价格", default=0.0)),
+            "alternatives": _get(m, "alternatives", "substitute", "替代", "备选", default=""),
         })
     # parameters
     for p in _as_list_of_dict(g("parameters", "params", "parameter", "参数")):
@@ -189,7 +258,8 @@ def normalize_plan(raw, case_id=None):
     for s in _as_list_of_dict(g("sources", "references", "evidence", "依据", "来源")):
         plan["sources"].append({"ref": _get(s, "ref", "title", "名称", default=str(s)[:80]),
                                 "locator": _get(s, "locator", "page", "位置", default=""),
-                                "supports": _get(s, "supports", "用于", "支持", default="")})
+                                "supports": _get(s, "supports", "用于", "支持", default=""),
+                                "sha256": _get(s, "sha256", default="")})
     for c in _as_list_of_dict(g("confirmations", "confirm", "专家确认", "确认项", "待确认")):
         plan["confirmations"].append({"item": _get(c, "item", "name", "事项", default=str(c)[:80]),
                                       "type": _get(c, "type", "kind", "类型", default="expert"),
@@ -269,6 +339,21 @@ def is_indep(role):
     return r.startswith("indep") or r in ("ind", "treatment", "x", "自变量", "自变") or r.startswith("自变")
 
 
+def booking_usage(plan, cons):
+    """按 organizer booking 契约算每台设备的占用；返回 [(设备名, 用量, 上限)] 超限项。"""
+    cons = cons or {}
+    out = []
+    for e in plan.get("equipment", []):
+        bk = (cons.get("booking") or {}).get(e.get("name")) or (cons.get("booking") or {}).get(e.get("id"))
+        used = e.get("booked_min")
+        if used is None:
+            used = sum(s.get("duration_min") or 0 for s in plan.get("steps", [])
+                       if (e.get("name") in s.get("equipment", []) or e.get("id") in s.get("equipment", [])))
+        if bk is not None and used is not None and used > bk + 1e-9:
+            out.append((e.get("name") or e.get("id"), used, bk))
+    return out
+
+
 def check(plan, cons=None):
     """返回 {ok, errors, warnings, stats}。errors = 必须先改的硬伤；warnings = 建议。"""
     cons = cons or {}
@@ -303,9 +388,9 @@ def check(plan, cons=None):
         need(bool(str(v.get("unit", "")).strip()), "V3", "变量 %s 缺单位 unit" % nm)
     # V4 对照
     ctrls = plan.get("controls", [])
-    need(len(ctrls) >= 2, "V4", "对照只有 %d 个（至少 2 个：空白/溶剂 + 阳性或阴性）" % len(ctrls), W)
+    need(len(ctrls) >= 2, "V4", "对照只有 %d 个（至少 2 个：空白/溶剂 + 阳性或阴性）" % len(ctrls))
     need(any(any(t in str(c.get("type", "")).lower() or t in str(c.get("name", "")) for t in NONBLANK_CONTROL) for c in ctrls),
-         "V4", "缺少非空白对照（阳性/阴性/溶剂/剂量梯度）", W)
+         "V4", "缺少非空白对照（阳性/阴性/溶剂/剂量梯度）")
     for c in ctrls:
         need(bool(str(c.get("excludes", "")).strip()), "V4", "对照 %s 没说排除什么混杂" % (c.get("name") or "?"))
         need(bool(str(c.get("type", "")).strip()), "V4", "对照 %s 缺 type" % (c.get("name") or "?"))
@@ -329,11 +414,14 @@ def check(plan, cons=None):
     for s in plan.get("steps", []):
         bad = [x for x in s.get("equipment", []) if x not in eq_ids]
         need(not bad, "V5", "步骤 %s 引用了未列出的设备 %s" % (s.get("id"), bad), W)
+    for name, used, bk in booking_usage(plan, cons):
+        need(False, "BOOKING", "%s: %s>%s" % (name, used, bk))
     # V7 预算
     b = budget(plan, cons.get("prices"))
     st["budget_total"] = round(b["total"], 2)
-    st["budget_cap"] = b["cap"] if b["cap"] is not None else cons.get("budget_cap")
-    cap = b["cap"] if b["cap"] is not None else cons.get("budget_cap")
+    caps = [x for x in (b["cap"], cons.get("budget_cap")) if x is not None]
+    cap = min(caps) if caps else None
+    st["budget_cap"] = cap
     if cap is not None:
         need(b["total"] <= cap + 1e-9, "V7", "预算合计 %.2f 超过上限 %.2f" % (b["total"], cap))
     need(not b["missing_price"], "V7", "这些材料没有单价（预算算不全）：%s" % b["missing_price"], W)
@@ -353,12 +441,12 @@ def check(plan, cons=None):
             if vals and sp is not None:
                 need(any(abs(sp - num(x)) < 1e-9 for x in vals if num(x) is not None), "V8",
                      "参数 %s 设定值 %s 不在离散允许域 %s 内" % (nm, sp, vals))
-        need(bool(str(p.get("basis", "")).strip()), "V8", "参数 %s 没写依据（设备手册/预实验/文献）" % nm, W)
+        need(bool(str(p.get("basis", "")).strip()), "V8", "参数 %s 没写依据（设备手册/预实验/文献）" % nm)
     # V9 风险
-    need(len(plan.get("risks", [])) >= 3, "V9", "风险条目只有 %d 条（建议 ≥3 类失败模式）" % len(plan.get("risks", [])), W)
+    need(len(plan.get("risks", [])) >= 3, "V9", "风险条目只有 %d 条（建议 ≥3 类失败模式）" % len(plan.get("risks", [])))
     for i, r in enumerate(plan.get("risks", []), 1):
         rid = r.get("id") or ("R%d" % i)
-        for f in ("mode", "signal", "mitigation", "fallback"):
+        for f in ("mode", "signal", "threshold", "mitigation", "fallback", "stop_loss"):
             need(bool(str(r.get(f, "")).strip()), "V9", "风险 %s 缺 %s" % (rid, f))
     # V10 判读
     ro_vars = {r.get("variable") for r in plan.get("readouts", [])}
@@ -369,11 +457,13 @@ def check(plan, cons=None):
         need(bool(str(r.get("criterion", "")).strip()), "V10", "判读 %s 缺 criterion" % r.get("variable"))
         need(bool(str(r.get("decision_rule", "")).strip()), "V10", "判读 %s 缺 decision_rule" % r.get("variable"))
     # V11 依据来源
-    if any(str(p.get("basis", "")).strip() for p in plan.get("parameters", [])) or plan.get("hypotheses"):
-        need(bool(plan.get("sources")), "V11", "没有任何 sources/依据条目（假设与参数的依据无法复核）", W)
+    need(bool(plan.get("sources")), "V11", "没有任何 sources/依据条目（假设与参数的依据无法复核）")
+    for i, src in enumerate(plan.get("sources", []), 1):
+        need(bool(str(src.get("ref", "")).strip()), "V11", "source %d 缺 ref" % i)
+        need(bool(str(src.get("locator", "")).strip()), "V11", "source %d 缺 locator（页/段/行）" % i)
     # V12 确认项 / 假设前提
     need(bool(plan.get("confirmations")) or bool(plan.get("assumptions")), "V12",
-         "既没有确认项（安全/伦理/设备排期/专家）也没有假设前提", W)
+         "既没有确认项（安全/伦理/设备排期/专家）也没有假设前提")
     st["steps"] = len(plan.get("steps", []))
     st["hypotheses"] = len(plan.get("hypotheses", []))
     st["controls"] = len(plan.get("controls", []))
@@ -383,25 +473,31 @@ def check(plan, cons=None):
 
 
 # ----------------------------------------------------------------- 案例约束
-def extract_constraints(case):
+def extract_constraints(case, docs=None):
     """从 case.json 里尽量挖出：时间上限、预算上限、单价表、设备排期、参数允许域、候选方案。"""
     cons = {"time_limit_min": None, "budget_cap": None, "currency": None,
-            "prices": {}, "booking": {}, "domains": {}, "candidates": [], "notes": []}
+            "prices": {}, "booking": {}, "domains": {}, "candidates": [], "notes": [],
+            "materials": [], "material_notes": [], "contract_conflicts": [], "contract_files": []}
     items = dig(case)
 
-    # 候选方案：找"list of dicts"，每项含 steps/步骤/procedure 之类
+    # 候选方案：完整 plan dict，或 {version|version_id|id, plan|content|draft} 包装
     cand_lists = []
     for k, path, v in items:
         if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
-            keys = set()
+            hit_items = 0
             for x in v:
-                keys |= {str(kk).lower() for kk in x.keys()}
-            hit = sum(1 for t in ("steps", "步骤", "procedure", "plan", "steps_list", "parameters", "risks") if t in keys)
-            if hit >= 2:
-                cand_lists.append((len(v), path, v))
+                body, _meta = unwrap_candidate(x)
+                keys = {str(kk).lower() for kk in (body.keys() if isinstance(body, dict) else [])}
+                hit = sum(1 for t in ("steps", "步骤", "procedure", "plan", "steps_list", "parameters", "risks")
+                          if t in keys)
+                if hit >= 2:
+                    hit_items += 1
+            if hit_items >= 1:
+                path_bonus = 1 if re.search(r"candidate|plan|version|方案|版本", path) else 0
+                cand_lists.append((hit_items, len(v), path_bonus, path, v))
     if cand_lists:
-        cand_lists.sort(key=lambda t: -t[0])
-        cons["candidates"] = cand_lists[0][2]
+        cand_lists.sort(key=lambda t: (-t[0], -t[1], -t[2]))
+        cons["candidates"] = cand_lists[0][4]
 
     for k, path, v in items:
         kl = k
@@ -456,7 +552,342 @@ def extract_constraints(case):
         for k, path, v in items:
             if k in ("budget", "预算") and isinstance(v, (int, float)):
                 cons["budget_cap"] = float(v)
+    if docs:
+        _merge_material_constraints(cons, docs)
     return cons
+
+
+MATERIAL_EXTS = {".json", ".csv", ".tsv", ".md", ".txt", ".pdf", ".yaml", ".yml"}
+MATERIAL_REF_KEYS = {"materials", "resources", "attachments", "files", "documents", "inputs",
+                     "input_files", "source_files", "paths"}
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _material_rel(path, base):
+    try:
+        return os.path.relpath(path, base).replace(os.sep, "/")
+    except Exception:  # noqa: BLE001
+        return path.replace(os.sep, "/")
+
+
+def _resolve_material_path(p, base):
+    if not isinstance(p, str):
+        return ""
+    p = p.strip().strip("\"'")
+    if not p or p.startswith(("http://", "https://", "data:")):
+        return ""
+    if os.path.isfile(p):
+        return os.path.realpath(p)
+    q = os.path.join(base, p)
+    if os.path.isfile(q):
+        return os.path.realpath(q)
+    return ""
+
+
+def _collect_material_refs(val, base, role, out):
+    if isinstance(val, str):
+        p = _resolve_material_path(val, base)
+        if p:
+            out.append((p, role))
+    elif isinstance(val, list):
+        for x in val:
+            _collect_material_refs(x, base, role, out)
+    elif isinstance(val, dict):
+        r2 = _get(val, "role", "type", "kind", "类型", default=role)
+        p = _get(val, "path", "file", "filename", "uri", "file_path", "文件", "路径")
+        if p:
+            _collect_material_refs(p, base, str(r2 or ""), out)
+        # 也接受 name/title 直接写文件名
+        nm = _get(val, "name", "title", "名称")
+        if nm and isinstance(nm, str) and os.path.splitext(nm)[1].lower() in MATERIAL_EXTS:
+            _collect_material_refs(nm, base, str(r2 or ""), out)
+
+
+def _case_material_refs(case, base):
+    out = []
+
+    def walk(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kl = str(k).strip().lower()
+                if kl in MATERIAL_REF_KEYS:
+                    _collect_material_refs(v, base, "", out)
+                if isinstance(v, (dict, list)):
+                    walk(v)
+        elif isinstance(obj, list):
+            for x in obj:
+                walk(x)
+
+    if isinstance(case, dict):
+        walk(case)
+    return out
+
+
+def read_materials(input_dir, case=None, case_path=""):
+    """读取 /input 下 JSON/CSV/TSV/MD/TXT（及可抽取的 PDF）材料；有大小/数量上限。"""
+    input_dir = os.path.abspath(input_dir or ".")
+    docs, notes = [], []
+    roles = {}
+    for p, role in _case_material_refs(case or {}, input_dir):
+        if p not in roles or (role and not roles[p]):
+            roles[p] = role
+
+    chosen = []
+    seen = set()
+    case_real = os.path.realpath(case_path) if case_path and os.path.exists(case_path) else ""
+
+    def add(p, role=""):
+        p = os.path.realpath(p)
+        if p in seen or not os.path.isfile(p):
+            return
+        seen.add(p)
+        chosen.append((p, role or roles.get(p, "")))
+
+    for p, role in _case_material_refs(case or {}, input_dir):
+        add(p, role)
+    if os.path.isdir(input_dir):
+        for dp, dns, fns in os.walk(input_dir):
+            dns[:] = sorted(d for d in dns if d not in (".git", "__pycache__"))
+            for fn in sorted(fns):
+                p = os.path.join(dp, fn)
+                if case_real and os.path.realpath(p) == case_real:
+                    continue
+                if fn.lower() in ("case.json", "task.md"):
+                    continue
+                if os.path.splitext(fn)[1].lower() in MATERIAL_EXTS:
+                    add(p)
+    else:
+        notes.append("input directory not found or not a directory: %s" % input_dir)
+
+    for p, role in chosen[:MAX_MATERIAL_FILES]:
+        try:
+            size = os.path.getsize(p)
+        except OSError as e:
+            notes.append("material stat failure %s: %s" % (p, e))
+            continue
+        if size > MAX_MATERIAL_BYTES:
+            notes.append("material skipped (> %d bytes): %s" % (MAX_MATERIAL_BYTES, p))
+            continue
+        ext = os.path.splitext(p)[1].lower()
+        doc = {"path": _material_rel(p, input_dir), "abs": p, "format": ext,
+               "sha256": _sha256_file(p), "role": role, "rows": [], "text": "", "pages": []}
+        try:
+            if ext == ".json":
+                with open(p, encoding="utf-8-sig") as f:
+                    doc["obj"] = json.load(f)
+                doc["text"] = json.dumps(doc["obj"], ensure_ascii=False)[:200000]
+            elif ext in (".csv", ".tsv"):
+                import csv
+                with open(p, encoding="utf-8-sig", newline="") as f:
+                    delim = "\t" if ext == ".tsv" else ","
+                    reader = csv.DictReader(f, delimiter=delim)
+                    doc["rows"] = [dict(r) for r in reader]
+                doc["text"] = "\n".join(" | ".join("%s=%s" % (k, v) for k, v in r.items())
+                                        for r in doc["rows"])[:200000]
+            elif ext == ".pdf":
+                try:
+                    from pypdf import PdfReader  # type: ignore
+                    reader = PdfReader(p)
+                    doc["pages"] = [{"page": i + 1, "text": (pg.extract_text() or "")}
+                                    for i, pg in enumerate(reader.pages)]
+                    doc["text"] = "\n".join(pg["text"] for pg in doc["pages"])[:200000]
+                    if not doc["text"].strip():
+                        notes.append("PDF text empty (scan/encrypted?): %s" % doc["path"])
+                except Exception as e:  # noqa: BLE001
+                    notes.append("PDF text extraction failed %s: %s" % (doc["path"], e))
+            else:
+                with open(p, encoding="utf-8-sig") as f:
+                    doc["text"] = f.read()[:200000]
+        except Exception as e:  # noqa: BLE001
+            notes.append("material read failed %s: %s" % (doc["path"], e))
+            continue
+        docs.append(doc)
+    if len(chosen) > MAX_MATERIAL_FILES:
+        notes.append("materials truncated to %d files (found %d): %s" %
+                     (MAX_MATERIAL_FILES, len(chosen), ", ".join(_material_rel(p, input_dir) for p, _ in chosen[MAX_MATERIAL_FILES:])))
+    return {"docs": docs, "notes": notes,
+            "metadata": [{"path": d["path"], "sha256": d["sha256"], "format": d["format"], "role": d.get("role", "")} for d in docs]}
+
+
+def _tabular_constraints(rows):
+    mc = {"time_limit_min": None, "budget_cap": None, "currency": None,
+          "prices": {}, "booking": {}, "domains": {}, "notes": []}
+
+    def lower(row):
+        return {str(k).strip().lower(): v for k, v in (row or {}).items()}
+
+    def get(row, names):
+        for n in names:
+            if n in row and str(row[n]).strip() != "":
+                return row[n]
+        return None
+
+    for raw in rows or []:
+        r = lower(raw)
+        ts = get(r, ["time_limit_min", "time limit min", "time_limit", "时间上限", "时限"])
+        if ts is not None and num(ts) is not None:
+            mc["time_limit_min"] = num(ts)
+        bs = get(r, ["budget_cap", "budget cap", "budget", "预算上限", "预算"])
+        if bs is not None and num(bs) is not None:
+            mc["budget_cap"] = num(bs)
+        cur = get(r, ["currency", "币种"])
+        if cur:
+            mc["currency"] = str(cur)
+        item = get(r, ["item", "name", "项目", "名称", "材料", "试剂", "设备", "equipment", "device"])
+        price = get(r, ["unit_price", "price", "单价", "价格", "报价"])
+        book = get(r, ["booking", "booked_min", "minutes", "可用分钟", "排期", "capacity", "可用时长"])
+        if item and price is not None and num(price) is not None:
+            mc["prices"][str(item)] = num(price)
+        if item and book is not None and num(book) is not None:
+            mc["booking"][str(item)] = num(book)
+        key = get(r, ["key", "字段", "参数"])
+        val = get(r, ["value", "值", "取值"])
+        if key and val is not None:
+            kl = str(key).strip().lower()
+            if re.search(r"time[_ ]?(limit|cap|max)|时间上限|时限", kl) and num(val) is not None:
+                mc["time_limit_min"] = num(val)
+            elif re.search(r"budget[_ ]?(cap|max|limit)|预算上限", kl) and num(val) is not None:
+                mc["budget_cap"] = num(val)
+            elif re.search(r"domain|allowed|允许域|取值域", kl):
+                vals = [x.strip() for x in re.split(r"[,;，；/]", str(val)) if x.strip()]
+                nums = [num(x) for x in vals if num(x) is not None]
+                if nums:
+                    mc["domains"][str(key)] = nums
+    return mc
+
+
+def _text_constraints(text):
+    mc = {"time_limit_min": None, "budget_cap": None, "currency": None,
+          "prices": {}, "booking": {}, "domains": {}, "notes": []}
+    m = re.search(r"(?is)(?:time[_ ]?(?:limit|cap|max)|时间上限|时限|总时限)\s*[:=：]?\s*(\d+(?:\.\d+)?)\s*(min|分钟|h|小时)?", text)
+    if m:
+        mc["time_limit_min"] = float(m.group(1)) * (60 if (m.group(2) or "") in ("h", "小时") else 1)
+    m = re.search(r"(?is)(?:budget[_ ]?(?:cap|max|limit)|预算上限|预算)\s*[:=：]?\s*(\d+(?:\.\d+)?)", text)
+    if m:
+        mc["budget_cap"] = float(m.group(1))
+    m = re.search(r"(?is)(?:currency|币种)\s*[:=：]?\s*([A-Za-z¥￥]+)", text)
+    if m:
+        mc["currency"] = m.group(1).strip()
+    for line in text.splitlines():
+        m = re.search(r"(?i)(?:booking|排期|可用分钟)\s*[:=：]?\s*([^\s:：=,，]+)\s*[:=：]?\s*(\d+(?:\.\d+)?)\s*(min|分钟)?", line)
+        if m:
+            mc["booking"][m.group(1).strip()] = float(m.group(2))
+        m = re.search(r"(?i)(?:domain|allowed|允许域|取值域)\s*[:=：]?\s*([^\s:：=]+)\s*[:=：]?\s*\[([^\]]+)\]", line)
+        if m:
+            vals = [num(x) for x in m.group(2).split(",") if num(x) is not None]
+            if vals:
+                mc["domains"][m.group(1).strip()] = vals
+    return mc
+
+
+def _material_doc_constraints(doc):
+    if isinstance(doc.get("obj"), dict):
+        return extract_constraints(doc["obj"])
+    if doc.get("rows"):
+        return _tabular_constraints(doc["rows"])
+    if doc.get("text"):
+        return _text_constraints(doc["text"])
+    return {}
+
+
+def _merge_material_constraints(cons, docs):
+    cons["materials"] = [{"path": d.get("path"), "sha256": d.get("sha256"),
+                          "format": d.get("format"), "role": d.get("role", "")} for d in docs]
+
+    def conflict(field, old, new, src):
+        if old is not None and new is not None and old != new:
+            cons["contract_conflicts"].append("%s: base=%s vs %s=%s; use %s" % (field, old, src, new, new))
+
+    for doc in docs:
+        mc = _material_doc_constraints(doc)
+        src = doc.get("path") or "material"
+        touched = False
+        for field in ("time_limit_min", "budget_cap", "currency"):
+            val = mc.get(field)
+            if val not in (None, ""):
+                touched = True
+                conflict(field, cons.get(field), val, src)
+                cons[field] = val
+        for field in ("prices", "booking", "domains"):
+            vals = mc.get(field) or {}
+            if vals:
+                touched = True
+                for k, v in vals.items():
+                    old = (cons.get(field) or {}).get(k)
+                    if old is not None and v != old:
+                        cons["contract_conflicts"].append("%s[%s]: base=%s vs %s=%s; use %s" %
+                                                          (field, k, old, src, v, v))
+                    cons.setdefault(field, {})[k] = v
+        if not cons.get("candidates") and mc.get("candidates"):
+            cons["candidates"] = mc["candidates"]
+            cons["notes"].append("candidates read from material: %s" % src)
+        if touched or mc.get("candidates"):
+            cons["contract_files"].append({"path": src, "sha256": doc.get("sha256", ""),
+                                           "time_limit_min": mc.get("time_limit_min"),
+                                           "budget_cap": mc.get("budget_cap"),
+                                           "prices": list((mc.get("prices") or {}).keys()),
+                                           "booking": list((mc.get("booking") or {}).keys()),
+                                           "domains": list((mc.get("domains") or {}).keys())})
+    cons["material_notes"] = [n for d in docs for n in ([d.get("note")] if d.get("note") else [])]
+
+
+def material_extras(docs):
+    """从材料中抽取可引用的来源/确认项/假设前提；不生成新内容。"""
+    sources, confirmations, assumptions = [], [], []
+
+    def add_source(ref, locator, supports, sha=""):
+        if not ref or not locator:
+            return
+        if any(x.get("ref") == ref and x.get("locator") == locator for x in sources):
+            return
+        sources.append({"ref": ref, "locator": locator, "supports": supports, "sha256": sha})
+
+    for doc in docs or []:
+        obj = doc.get("obj")
+        if isinstance(obj, dict):
+            for s in _as_list_of_dict(_get(obj, "sources", "references", "evidence", "依据", "来源", default=[])):
+                add_source(_get(s, "ref", "title", default=""), _get(s, "locator", "page", default=""),
+                           _get(s, "supports", "for", default=""), doc.get("sha256", ""))
+            for c in _as_list_of_dict(_get(obj, "confirmations", "confirm", "确认项", default=[])):
+                item = _get(c, "item", "name", default="")
+                if item and not any(x.get("item") == item for x in confirmations):
+                    confirmations.append({"item": item, "type": _get(c, "type", "kind", default="expert"),
+                                          "why": _get(c, "why", "reason", default="")})
+            for a in _list(_get(obj, "assumptions", "假设前提", default=[])):
+                if a and str(a) not in assumptions:
+                    assumptions.append(str(a))
+        role = str(doc.get("role", "") or "").lower()
+        name = os.path.basename(str(doc.get("path", ""))).lower()
+        source_like = (any(t in role for t in ("source", "scientific", "reference", "文献", "来源", "手册"))
+                       or any(t in name for t in ("source", "sources", "ref", "readme", "文献", "手册"))
+                       or doc.get("format") == ".pdf")
+        if source_like:
+            added = False
+            if doc.get("pages"):
+                for pg in doc["pages"]:
+                    if pg.get("text", "").strip():
+                        add_source(doc.get("path", ""), "p.%d" % pg.get("page", 1),
+                                   pg.get("text", "").strip().replace("\n", " ")[:160], doc.get("sha256", ""))
+                        added = True
+            elif doc.get("text"):
+                for ln, line in enumerate(doc["text"].splitlines(), 1):
+                    m = re.match(r"^\s*[-*]?\s*\[(S\d+|source[^]]*)\]\s*(.+)$", line, re.I)
+                    if m:
+                        add_source(doc.get("path", ""), "line %d" % ln, m.group(2).strip()[:200], doc.get("sha256", ""))
+                        added = True
+                if not added:
+                    add_source(doc.get("path", ""), "whole file", "organizer scientific/reference material",
+                               doc.get("sha256", ""))
+            else:
+                add_source(doc.get("path", ""), "whole file", "organizer material", doc.get("sha256", ""))
+    return {"sources": sources, "confirmations": confirmations, "assumptions": assumptions}
 
 
 def rank(case, cons=None):
@@ -468,26 +899,386 @@ def rank(case, cons=None):
         c = check(plan, cons)
         sch = schedule(plan)
         b = budget(plan, cons.get("prices"))
-        # 设备排期超时
-        over_booking = []
-        for e in plan.get("equipment", []):
-            bk = cons.get("booking", {}).get(e.get("name")) or cons.get("booking", {}).get(e.get("id"))
-            used = e.get("booked_min")
-            if used is None:
-                used = sum(s.get("duration_min") or 0 for s in plan.get("steps", []) if (e.get("name") in s.get("equipment", []) or e.get("id") in s.get("equipment", [])))
-            if bk is not None and used is not None and used > bk + 1e-9:
-                over_booking.append("%s: %s>%s" % (e.get("name"), used, bk))
-        rows.append({"index": i, "id": plan.get("title") or ("P%d" % (i + 1)), "plan": plan,
-                     "ok": c["ok"] and not over_booking, "n_errors": len(c["errors"]) + len(over_booking),
-                     "errors": c["errors"] + ["BOOKING " + x for x in over_booking],
+        rows.append({"index": i, "id": plan.get("title") or ("P%d" % (i + 1)), "version": plan.get("version") or "",
+                     "plan": plan, "ok": c["ok"], "n_errors": len(c["errors"]),
+                     "errors": c["errors"],
                      "warnings": c["warnings"], "stats": c["stats"],
                      "total_min": round(sch["total_min"], 1), "budget_total": round(b["total"], 2)})
     order = sorted(rows, key=lambda r: (0 if r["ok"] else 1, r["n_errors"], r["budget_total"], r["total_min"]))
     return order
 
 
+def _as_alternatives(v):
+    out = []
+
+    def one(x):
+        if isinstance(x, dict):
+            nm = _get(x, "name", "id", "名称", "设备", "材料")
+            if nm:
+                out.append({"name": str(nm), "spec": _get(x, "spec", "规格", default=""),
+                            "unit_price": num(_get(x, "unit_price", "price", "单价", default=None)),
+                            "booked_min": num(_get(x, "booked_min", "booking", "minutes", "capacity",
+                                                   "可用分钟", default=None))})
+        elif x is not None and str(x).strip():
+            out.append({"name": str(x).strip(), "spec": "", "unit_price": None, "booked_min": None})
+
+    if isinstance(v, str):
+        for x in re.split(r"[,;；、/|]+", v):
+            if x.strip():
+                one(x.strip())
+    elif isinstance(v, list):
+        for x in v:
+            one(x)
+    elif isinstance(v, dict):
+        one(v)
+    return out
+
+
+def _find_equipment_alt(e, cons):
+    booking = cons.setdefault("booking", {})
+    for a in _as_alternatives(e.get("alternatives")):
+        nm = a.get("name")
+        if not nm or nm == e.get("name"):
+            continue
+        cap = booking.get(nm)
+        if cap is None and a.get("booked_min") is not None:
+            cap = a["booked_min"]
+            booking[nm] = cap
+        if cap is not None:
+            return nm, cap
+    return None
+
+
+def _find_material_alt(m, cons):
+    cur_price = num(m.get("unit_price")) or 0.0
+    for a in _as_alternatives(m.get("alternatives")):
+        nm = a.get("name")
+        if not nm:
+            continue
+        price = a.get("unit_price")
+        if price is None:
+            price = num((cons.get("prices") or {}).get(nm))
+        if price is not None and price < cur_price:
+            return nm, a.get("spec") or m.get("spec") or "", price
+    return None
+
+
+def revise_plan(plan, cons, others=None, material=None):
+    """只做有证据的确定性修订（同 case 候选/材料已有原文；organizer 有限域/契约）。
+
+    返回 (revised_plan, revisions, unresolved, changed)。
+    绝不改样本量/单价/时长/设备，除非候选或材料明确给出可替代项/marked optional。
+    """
+    cons = cons or {}
+    others = others or []
+    material = material or {}
+    p = copy.deepcopy(plan)
+    revisions = list(p.get("revision") or [])
+    change_log = list(p.get("change_log") or [])
+    unresolved = []
+    initial_count = len(revisions)
+
+    def short(x):
+        if isinstance(x, (dict, list)):
+            return json.dumps(x, ensure_ascii=False)[:300]
+        return x
+
+    def record(field, old, new, reason, source, impact):
+        rev = {"field": field, "old": short(old), "new": short(new), "reason": reason,
+               "source": source, "impact": impact}
+        revisions.append(rev)
+        change_log.append("%s: %s -> %s (%s)" % (field, short(old), short(new), reason))
+
+    # 1) V4 对照 / V11 来源 / V8 basis / V12 确认/假设：只从同 case 其它版本或材料原文合并
+    def nonblank(c):
+        return any(any(t in str(c.get("type", "")).lower() or t in str(c.get("name", ""))
+                       for t in NONBLANK_CONTROL) for c in [c])
+
+    need_controls = len(p.get("controls", [])) < 2 or not any(nonblank(c) for c in p.get("controls", []))
+    if need_controls:
+        for o in others:
+            for c in o.get("controls", []):
+                if any(x.get("name") == c.get("name") or (x.get("type") == c.get("type") and x.get("name") == c.get("name"))
+                       for x in p.get("controls", [])):
+                    continue
+                nc = copy.deepcopy(c)
+                nc["source"] = "candidate:%s" % (o.get("version") or o.get("title") or o.get("candidate_id") or "other")
+                p.setdefault("controls", []).append(nc)
+                record("controls", "missing/nonblank", nc.get("name"), "V4 对照不足；从同 case 候选合并",
+                       "candidate:%s" % (o.get("version") or o.get("title") or "other"),
+                       "补入已有对照；需重检对照排除混杂与样本量")
+
+    # 来源：补齐缺失/无定位的 sources（优先材料原文，再次候选已有）
+    def add_sources(srcs, origin):
+        for s in srcs or []:
+            ref = str(s.get("ref", "") or "").strip()
+            loc = str(s.get("locator", "") or "").strip()
+            if not (ref and loc):
+                continue
+            if any(x.get("ref") == ref and x.get("locator") == loc for x in p.get("sources", [])):
+                continue
+            ns = copy.deepcopy(s)
+            ns["source"] = origin
+            p.setdefault("sources", []).append(ns)
+            record("sources", "missing", "%s @ %s" % (ref, loc), "V11 来源/定位缺失；合并已有原文",
+                   origin, "补入已有来源定位；不生成新文献")
+
+    if not p.get("sources") or any(not str(s.get("ref", "")).strip() or not str(s.get("locator", "")).strip()
+                                   for s in p.get("sources", [])):
+        add_sources(material.get("sources"), "material")
+        for o in others:
+            add_sources(o.get("sources"), "candidate:%s" % (o.get("version") or o.get("title") or "other"))
+        for s in p.get("sources", []):
+            if str(s.get("ref", "")).strip() and not str(s.get("locator", "")).strip():
+                for cand in list(material.get("sources") or []) + [x for o in others for x in (o.get("sources") or [])]:
+                    if cand.get("ref") == s.get("ref") and cand.get("locator"):
+                        s["locator"] = cand["locator"]
+                        record("sources", "missing locator", s.get("locator"), "V11 来源无定位", "existing source",
+                               "不新增来源，补已有定位")
+                        break
+
+    if not p.get("confirmations") and not p.get("assumptions"):
+        for c in material.get("confirmations") or []:
+            if not any(x.get("item") == c.get("item") for x in p.get("confirmations", [])):
+                nc = copy.deepcopy(c)
+                nc["source"] = "material"
+                p.setdefault("confirmations", []).append(nc)
+                record("confirmations", "missing", nc.get("item"), "V12 确认项/假设前提缺失",
+                       "material", "补入材料中已有确认项；不代替审批")
+        for a in material.get("assumptions") or []:
+            if a not in p.get("assumptions", []):
+                p.setdefault("assumptions", []).append(a)
+                record("assumptions", "missing", a, "V12 确认项/假设前提缺失", "material",
+                       "补入材料中已有假设前提")
+        for o in others:
+            for c in o.get("confirmations", []):
+                if not any(x.get("item") == c.get("item") for x in p.get("confirmations", [])):
+                    nc = copy.deepcopy(c)
+                    nc["source"] = "candidate:%s" % (o.get("version") or o.get("title") or "other")
+                    p.setdefault("confirmations", []).append(nc)
+                    record("confirmations", "missing", nc.get("item"), "V12 确认项/假设前提缺失",
+                           "candidate", "补入同 case 候选已有确认项")
+            for a in o.get("assumptions", []):
+                if a not in p.get("assumptions", []):
+                    p.setdefault("assumptions", []).append(a)
+                    record("assumptions", "missing", a, "V12 确认项/假设前提缺失", "candidate",
+                           "补入同 case 候选已有假设前提")
+
+    for pset in p.get("parameters", []):
+        if str(pset.get("basis", "")).strip():
+            continue
+        for o in others:
+            for q in o.get("parameters", []):
+                if q.get("name") == pset.get("name") and str(q.get("basis", "")).strip():
+                    pset["basis"] = q.get("basis")
+                    record("parameters[%s].basis" % pset.get("name"), "missing", pset.get("basis"),
+                           "V8 参数无依据", "candidate:%s" % (o.get("version") or o.get("title") or "other"),
+                           "沿用同 case 候选已有依据；需复核适用性")
+                    break
+            if str(pset.get("basis", "")).strip():
+                break
+
+    # 风险：补全已有条目/补足数量（只从其它版本复制已有）
+    fields = ("mode", "signal", "threshold", "mitigation", "fallback", "stop_loss")
+    for r in p.get("risks", []):
+        for o in others:
+            match = next((q for q in o.get("risks", [])
+                          if (r.get("id") and q.get("id") == r.get("id")) or
+                          (r.get("mode") and q.get("mode") == r.get("mode"))), None)
+            if match:
+                for f in fields:
+                    if not str(r.get(f, "")).strip() and str(match.get(f, "")).strip():
+                        r[f] = match.get(f)
+                        record("risks[%s].%s" % (r.get("id") or r.get("mode"), f), "missing", r.get(f),
+                               "V9 风险字段缺失", "candidate:%s" % (o.get("version") or o.get("title") or "other"),
+                               "沿用同 case 候选已有风险字段")
+                break
+    if len(p.get("risks", [])) < 3:
+        for o in others:
+            for q in o.get("risks", []):
+                if len(p.get("risks", [])) >= 3:
+                    break
+                if not all(str(q.get(f, "")).strip() for f in fields):
+                    continue
+                if any(x.get("id") == q.get("id") and x.get("mode") == q.get("mode") for x in p.get("risks", [])):
+                    continue
+                nq = copy.deepcopy(q)
+                nq["source"] = "candidate:%s" % (o.get("version") or o.get("title") or "other")
+                p.setdefault("risks", []).append(nq)
+                record("risks", "count<%3", nq.get("id") or nq.get("mode"), "V9 风险条目不足",
+                       "candidate", "补入同 case 候选已有完整风险条目")
+
+    # 假设/判读：补已有文本（不编造）
+    for h in p.get("hypotheses", []):
+        if str(h.get("falsified_if", "")).strip():
+            continue
+        for o in others:
+            match = next((q for q in o.get("hypotheses", [])
+                          if (h.get("id") and q.get("id") == h.get("id")) or
+                          (h.get("statement") and q.get("statement") == h.get("statement"))), None)
+            if match and str(match.get("falsified_if", "")).strip():
+                h["falsified_if"] = match.get("falsified_if")
+                record("hypotheses[%s].falsified_if" % (h.get("id") or "?"), "missing", h.get("falsified_if"),
+                       "V2 假设缺否证条件", "candidate:%s" % (o.get("version") or o.get("title") or "other"),
+                       "沿用同 case 候选已有否证条件")
+                break
+    ro_vars = {r.get("variable") for r in p.get("readouts", [])}
+    for v in p.get("variables", []):
+        if not is_dep(v.get("role", "")) or v.get("name") in ro_vars:
+            continue
+        for o in others:
+            q = next((x for x in o.get("readouts", []) if x.get("variable") == v.get("name")), None)
+            if q:
+                nq = copy.deepcopy(q)
+                p.setdefault("readouts", []).append(nq)
+                record("readouts[%s]" % v.get("name"), "missing", v.get("name"), "V10 因变量无判读",
+                       "candidate:%s" % (o.get("version") or o.get("title") or "other"),
+                       "沿用同 case 候选已有判读；需复核阈值适用性")
+                break
+
+    # 2) V8 setpoint 越出有限域/区间：只做最近允许值/夹取
+    for pset in p.get("parameters", []):
+        nm = pset.get("name") or "?"
+        sp = pset.get("setpoint")
+        if sp is None:
+            continue
+        rng = pset.get("range")
+        dom = (cons.get("domains") or {}).get(nm)
+        vals = []
+        if isinstance(dom, list):
+            vals = [num(x) for x in dom if num(x) is not None]
+        elif isinstance(dom, dict):
+            vals = [num(x) for x in (dom.get("values") or dom.get("allowed") or []) if num(x) is not None]
+        lo = hi = None
+        if isinstance(rng, list) and len(rng) == 2:
+            lo, hi = num(rng[0]), num(rng[1])
+        target = None
+        if vals and all(abs(sp - v) > 1e-9 for v in vals):
+            in_range = [v for v in vals if (lo is None or v >= lo - 1e-9) and (hi is None or v <= hi + 1e-9)]
+            pool = in_range or vals
+            target = min(pool, key=lambda v: abs(v - sp))
+        elif lo is not None and hi is not None and not (lo - 1e-9 <= sp <= hi + 1e-9):
+            target = min(max(sp, lo), hi)
+        if target is not None:
+            record("parameters[%s].setpoint" % nm, sp, target,
+                   "V8 setpoint 不在 organizer 有限允许域/区间", "organizer parameter_domains/range",
+                   "移入最近允许值；不改变步骤/材料/样本量，排期与预算不变；需复核参数依据")
+            pset["setpoint"] = target
+            # C：步骤 params 与主参数同步（只改键等于参数名的显式值；不碰自由文字）
+            for si, stp in enumerate(p.get("steps", [])):
+                sp_params = stp.get("params") or {}
+                if not isinstance(sp_params, dict) or nm not in sp_params:
+                    continue
+                old_step = sp_params.get(nm)
+                if num(old_step) is not None and abs(num(old_step) - target) <= 1e-9:
+                    continue
+                sp_params[nm] = target
+                record("steps[%d].params.%s" % (si, nm), old_step, target,
+                       "与 parameters[%s].setpoint 同步" % nm,
+                       "organizer parameter_domains/range + synchronized step params",
+                       "同步步骤参数，避免方案自相矛盾；步骤时长/依赖/材料不变")
+            # 自由文字中的旧数值只记提醒，不用正则替换（防止误伤 137 等）
+            if num(sp) is not None:
+                old_txt = ("%g" % float(sp))
+                for stp in p.get("steps", []):
+                    if re.search(r"(?<!\d)" + re.escape(old_txt) + r"(?!\d)", str(stp.get("name", ""))):
+                        change_log.append(
+                            "提醒：步骤 %s 的 name/说明文字含旧参数值 %s；代码不替换自由文字，请手工确认是否改为 %s（写 revision/change_log）"
+                            % (stp.get("id") or "?", old_txt, ("%g" % float(target))))
+
+    # 3) booking：仅有显式替代设备（候选/material 给出且 booking 契约有容量）时替换
+    for _ in range(10):
+        viol = booking_usage(p, cons)
+        if not viol:
+            break
+        name, used, bk = viol[0]
+        e = next((x for x in p.get("equipment", []) if x.get("name") == name or x.get("id") == name), None)
+        if not e:
+            unresolved.append("booking %s: 无法定位设备对象" % name)
+            break
+        alt = _find_equipment_alt(e, cons)
+        if not alt:
+            unresolved.append("booking %s: %s>%s，无显式可替代设备/容量，保留冲突" % (name, used, bk))
+            break
+        new_name, cap = alt
+        record("equipment[%s].name" % name, name, new_name,
+               "BOOKING %s: %s>%s" % (name, used, bk),
+               "explicit equipment.alternatives + organizer booking contract",
+               "换到显式替代设备；设备容量 %s min；需复核量程/参数/排期，不编造设备" % cap)
+        e["name"] = new_name
+        e["booked_min"] = None
+
+    # 4) 预算：仅有显式更便宜/替代规格时替换；不做任意减量
+    for _ in range(10):
+        b = budget(p, cons.get("prices"))
+        caps = [x for x in (b["cap"], cons.get("budget_cap")) if x is not None]
+        cap = min(caps) if caps else None
+        if cap is None or b["total"] <= cap + 1e-9:
+            break
+        changed = False
+        for m in sorted(p.get("materials", []), key=lambda x: -((x.get("qty") or 0) * (x.get("unit_price") or 0))):
+            alt = _find_material_alt(m, cons)
+            if not alt:
+                continue
+            new_name, new_spec, new_price = alt
+            record("materials[%s]" % m.get("name"), "%s @ %s" % (m.get("name"), m.get("unit_price")),
+                   "%s @ %s" % (new_name, new_price), "V7 预算超限，显式材料替代",
+                   "explicit material.alternatives + organizer prices",
+                   "换到显式替代规格；需复核单价/规格/供应与结论范围")
+            m["name"], m["spec"], m["unit_price"] = new_name, new_spec, new_price
+            changed = True
+            break
+        if not changed:
+            unresolved.append("budget: %.2f>%s，无显式可替代材料/规格，保留冲突" % (b["total"], cap))
+            break
+
+    # 5) 时间：只裁剪 marked optional 步骤；不动依赖它的必需步骤
+    for _ in range(20):
+        sch = schedule(p)
+        tl = cons.get("time_limit_min")
+        if tl is None or sch["total_min"] <= tl + 1e-9:
+            break
+        optional = [s for s in p.get("steps", []) if s.get("optional")]
+        if not optional:
+            unresolved.append("time: %.0f>%s，无 marked optional 步骤，保留冲突" % (sch["total_min"], tl))
+            break
+        s = max(optional, key=lambda x: x.get("duration_min") or 0)
+        deps = [x.get("id") for x in p.get("steps", []) if s.get("id") in (x.get("depends_on") or [])]
+        record("steps[%s]" % s.get("id"), "present", "dropped", "V6 超时，提示为 optional 的步骤",
+               "explicit optional step flag", "裁剪 optional 步骤；含依赖它的步骤仍保留（需重检）")
+        p["steps"] = [x for x in p.get("steps", []) if x is not s]
+        for x in p.get("steps", []):
+            x["depends_on"] = [d for d in (x.get("depends_on") or []) if d != s.get("id")]
+
+    p["revision"] = revisions
+    p["change_log"] = change_log
+    changed = len(revisions) > initial_count
+    # 记录无法由脚本安全补齐的硬项（不伪造，交给 Agent 读材料/手改）
+    if len(p.get("controls", [])) < 2 or not any(nonblank(c) for c in p.get("controls", [])):
+        unresolved.append("V4 对照仍不足（<2 或无空白之外的对照）；无同 case 已有对照可合并")
+    if not p.get("sources") or any(not str(s.get("ref", "")).strip() or not str(s.get("locator", "")).strip()
+                                   for s in p.get("sources", [])):
+        unresolved.append("V11 sources 仍缺 ref/locator；需从输入材料原文补，不能编造")
+    if not p.get("confirmations") and not p.get("assumptions"):
+        unresolved.append("V12 仍无 confirmations/assumptions；需 Agent 根据材料补/确认")
+    for pset in p.get("parameters", []):
+        if not str(pset.get("basis", "")).strip():
+            unresolved.append("V8 参数 %s 仍无 basis；需从设备手册/材料补" % pset.get("name"))
+    if len(p.get("risks", [])) < 3 or any(not all(str(r.get(f, "")).strip() for f in fields)
+                                          for r in p.get("risks", [])):
+        unresolved.append("V9 风险条目/字段仍不全；需读材料补失败模式、阈值/处置/止损")
+    if changed:
+        base = p.get("version") or p.get("title") or p.get("candidate_id") or "candidate"
+        if not str(base).endswith("-revised"):
+            p["version"] = "%s-revised" % base
+        if not p.get("based_on"):
+            p["based_on"] = base
+    return p, revisions, unresolved, changed
+
+
 if __name__ == "__main__":
-    print("planlib: normalize_plan / schedule / budget / check / extract_constraints / rank")
+    print("planlib: normalize_plan / schedule / budget / booking_usage / check / "
+          "extract_constraints / read_materials / rank / revise_plan / suggest_fixes")
 
 
 def suggest_fixes(plan, cons, rep):
@@ -528,4 +1319,17 @@ def suggest_fixes(plan, cons, rep):
     for e in (rep or {}).get("errors", []):
         if e.startswith("BOOKING"):
             out.append("排期冲突 %s：换时段或换替代设备" % e)
+    if len(plan.get("controls", [])) < 2 or not any(
+            any(t in str(c.get("type", "")).lower() or t in str(c.get("name", "")) for t in NONBLANK_CONTROL)
+            for c in plan.get("controls", [])):
+        out.append("V4 对照不足：至少 2 个对照且含非空白对照；可从同 case 其他版本/材料补，不能编造")
+    if not plan.get("sources") or any(not str(s.get("ref", "")).strip() or not str(s.get("locator", "")).strip()
+                                      for s in plan.get("sources", [])):
+        out.append("V11 来源不足：每条 source 需 ref + locator（页/段/行）；读材料补，不能编造")
+    if not plan.get("confirmations") and not plan.get("assumptions"):
+        out.append("V12 缺确认项/假设前提：读材料补安全/伦理/设备/专家确认或未确认前提")
+    if any(not str(p.get("basis", "")).strip() for p in plan.get("parameters", [])):
+        out.append("V8 参数缺 basis：从设备手册/预实验/文献补依据")
+    if len(plan.get("risks", [])) < 3:
+        out.append("V9 风险不足 3 条：补失败模式、阈值、处置、替代路径、止损点")
     return out
