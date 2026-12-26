@@ -6,7 +6,7 @@
 
 **真实问题**：实验人员拿到研究目标、设备/试剂/价目/排期契约和几份材料，要产出一份能排期、能执行、能被同行评审的方案。现有 Agent 常输出通用流程：假设没有否证条件、变量没有操作定义、对照只有空白、参数没有区间与依据、时长/预算算不出来、风险只有“注意安全”。本题还会出现 **预算变化、某组条件不可用、3 个版本的候选方案、有限参数域、organizer 的 prospective resource/price/booking 契约**；此时不能只复述目标或选一个看起来完整的版本，而要能修订、重检并保留原因和对结论范围的影响。
 
-**本题做法**：把方案做成可计算的结构化 `plan.json` + 硬检查（V1–V12 + BOOKING）+ 候选版本比较 + **有证据的确定性修订** + 材料/契约读取。检查里有真算术：按 `depends_on` 求关键路径、按价目表求 Σ 数量×单价、参数 setpoint vs 区间/离散域、设备 booking 占用、对照/风险/来源/确认项硬规则。候选支持完整 plan dict 或 `{version, plan}` 包装；best 不可行时只在 organizer 显式域/替代项/marked optional 范围内修订，并写 old→new、原因、来源、影响；不编造价格/时长/设备/文献。
+**本题做法**：把方案做成可计算的结构化 `plan.json` + 硬检查（V1–V13 + BOOKING）+ 候选版本比较 + **有证据的确定性修订** + 材料/契约读取；**同时把 Agent 写作的科学论证完整渲染进评审主要阅读的 `plan.md`**（假设/变量/对照/参数依据/风险/来源/确认项/设计说明与局限/步骤理由/不确定性/核算）。检查里有真算术：按 `depends_on` 求关键路径、按价目表求 Σ 数量×单价、参数 setpoint vs 区间/离散域、设备 booking 占用、对照/风险/来源/确认项硬规则。候选支持完整 plan dict 或 `{version, plan}` 包装；best 不可行时只在 organizer 显式域/替代项/marked optional 范围内修订，并写 old→new、原因、来源、影响；不编造价格/时长/设备/文献。
 
 **适用条件**：`/input` 有 `case.json`（可带 `candidate_plans`）与材料/契约（JSON/CSV/TSV/MD/TXT，PDF 可抽则抽）。**不适用**：文献综述、数据分析建模、论文写作；也不替代安全/伦理/供应商/设备排期审批。
 
@@ -26,12 +26,12 @@ python3 scripts/run.py --input /input --out /app/output --work /app/work \
 | 脚本 | 职责 |
 |---|---|
 | `run.py` | 找 case → 读全材料/契约 → 解包候选 → 排序 → best 不可行时修订重检 → 硬校验 → 渲染 → 契约真值/required_files → `result.json` |
-| `planlib.py` | normalize（含 wrapper version）、schedule、budget、booking_usage、check（V1–V12 + BOOKING）、候选识别/rank、`read_materials`、`material_extras`、`revise_plan`、`suggest_fixes` |
-| `check_plan.py` | 单份方案复核 CLI；可加 `--input` 读同一批契约/材料；退出码 0/5 |
-| `render_plan.py` | 渲染 `plan.md`（含版本/修订记录/六类要素/来源/确认项/风险） |
-| `assets/plan_schema.json` | 字段模板（含 version/based_on/revision/change_log/alternatives/optional） |
+| `planlib.py` | normalize（含 wrapper version/notes/step notes）、schedule、budget、booking_usage/details、check（V1–V13 + BOOKING）、候选识别/rank、`read_materials`、`material_extras`、`revise_plan`、`suggest_fixes` |
+| `check_plan.py` | 单份方案复核 CLI（V1–V13 + BOOKING）；可加 `--input` 读同一批契约/材料；退出码 0/5 |
+| `render_plan.py` | 渲染 `plan.md`（科学论证主文；`notes`/步骤 notes-rationale/uncertainty/constraints 全渲染；预算/时间/booking 上限+余量+公式；修订在方案后部） |
+| `assets/plan_schema.json` | 字段模板（含 version/based_on/notes/步骤 notes-rationale/revision/change_log/alternatives/optional/uncertainty） |
 
-**硬规则（与 SKILL 表格一致）**：V4 对照≥2 且至少一个非空白；V8 range+setpoint+basis；V9 ≥3 条风险且 mode/signal/threshold/mitigation/fallback/stop_loss；V11 每条 source 有 ref+locator；V12 有 confirmations 或 assumptions；BOOKING 用量 ≤ 契约；V6/V7 时间/预算；V1–V12 + BOOKING 任一 error 都不能 `status=success`。非阻断的 warnings/材料读取提示只进 `uncertainty`，不会把核心条件已满足的方案自动降 `partial`。
+**硬规则（与 SKILL 表格一致）**：V4 对照≥2 且至少一个非空白；V8 range+setpoint+basis；V9 ≥3 条风险且 mode/signal/threshold/mitigation/fallback/stop_loss；V11 每条 source 有 ref+locator；V12 有 confirmations 或 assumptions；V13 明确模板占位（核心字段 error、其它字段 warning）；BOOKING 用量 ≤ 契约；V6/V7 时间/预算；V1–V13 + BOOKING 任一 error 都不能 `status=success`。非阻断的 warnings/材料读取提示只进 `uncertainty`，不会把核心条件已满足的方案自动降 `partial`。
 
 **材料/契约与真值**：`run.py` 扫描 `/input` 下 JSON/CSV/TSV/MD/TXT/PDF（含 `case.materials` 引用；跳过 `case.json/task.md`；有单文件 2MB/40 文件上限；PDF 用 `pypdf`，失败记 uncertainty）。外部 `contracts.json` 的 time/budget/prices/booking/domains 合入 `case_scan` 并参与 check；冲突写 `contract_conflicts`。`result.json` 保留 `output_contract` 原样，顶层已知键填真实产物（`experimental_plan`→`plan.json`，`evidence_and_risks`→`plan.md`，`confirmations`→`plan.json`），未知键 `null` + `output_contract_notes`；`must_include` 列表保留为章节清单，无法映射的说明串置 null+notes；`required_files` 非默认名从真实产物复制，缺失进 `missing_required_files`；顶层补 `sources`（输入/脚本 sha256/plan sources）与 `contracts` 摘要。
 
@@ -51,11 +51,25 @@ python3 scripts/run.py --input /input --out /app/output --work /app/work \
 
 **相对基础 Agent 的增益（依据结构，不是自评）**：硬检查把“只有空白对照”“参数没写依据/越域”“风险字段不全”“来源无定位”“确认项缺失”“booking 超限”变成可纠错的错误码；排期/预算/booking 由代码算；候选版本/修订 old→new/来源/影响留痕；`plan_check.json`、`case_scan.json`、`plan_compare.*`、`result.json` 可复核。**没有做过官方三案例的对照实验，不报任何基准分数。**
 
+**v4 科学呈现 A/B（本地合成、同一 blind 输入 + 同一份含丰富 notes 的草稿；非官方分数）**：
+
+| 指标 | v3_candidate（dba675de） | v4_candidate |
+|---|---|---|
+| `plan.md` 字符数 / 汉字数 | 4395 / 1158 | **5867 / 1476** |
+| 六类科学要素覆盖 | 6/6 | 6/6 |
+| 核心科学条目（假设1/变量6/对照4/步骤6/设备3/材料5/参数3/判读1/风险3） | 32 | 32（无回退） |
+| 顶层 `notes` / 步骤 `notes`·`rationale` | 不渲染（sentinels 找不到） | **全部渲染（sentinels 命中）** |
+| `uncertainty` / `constraints` | 不渲染 | **渲染（§12）** |
+| 预算/时间/booking 上限+余量+公式 | 仅总预算/关键路径 | **上限/余量/公式 + booking 表（§11）** |
+| 修订记录位置 | 顶部 §0 | 方案后部 §13 |
+
+> 上表是同一案例、同一草稿的渲染 A/B（盲测输入 + 注入 notes/step notes/uncertainty/constraints；输入与输出均为本地合成），只证明 v4 把 Agent 科学内容与核算透明度带进 `plan.md`，不代表官方评分。
+
 ## 4. 清洗 v3 的 65 分复盘（写进本候选的防再犯规则）
 
 1. **不能把默认规则收得太紧，导致官方注入的故障没修。** 本候选把“读全材料/契约”放在默认路径；外部 `contracts.json`、`case.materials`、CSV/MD/PDF 都尝试读；认不到就进 `uncertainty`，但不把未知字段一律当“无可修”。同时不编造，只在 organizer 显式域/替代项/材料原文内改。
 2. **`status=partial`/`rc=6` 不能让 Agent 提前收工。** SKILL 明确“人机配合三步”和 64/900 预算；`run.py` 是工具，Agent 必须读 errors/uncertainty 与材料、改写 `plan_draft`、重跑；脚本只做确定性部分，科学内容由 Agent 补。
-3. **status 要诚实但不能一票否决。** 只有核心方案文件缺失、V1–V12/BOOKING 硬 error、预算/时间/booking/参数域越界、required_files 缺失才 `partial`；非阻断 warnings/材料读取提示留在 `uncertainty`，不因为“有不确定性”就把核心已满足的方案全部降级。
+3. **status 要诚实但不能一票否决。** 只有核心方案文件缺失、V1–V13/BOOKING 硬 error、预算/时间/booking/参数域越界、required_files 缺失才 `partial`；非阻断 warnings/材料读取提示留在 `uncertainty`，不因为“有不确定性”就把核心已满足的方案全部降级。
 
 ## 5. 局限与边界
 

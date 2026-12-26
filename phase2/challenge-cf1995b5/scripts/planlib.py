@@ -201,6 +201,8 @@ def normalize_plan(raw, case_id=None):
             "parallel_group": _get(s, "parallel_group", "parallel", "并行", default=""),
             "optional": bool(_get(s, "optional", "can_drop", "可裁剪", "可省略", default=False)),
             "alternatives": _get(s, "alternatives", "substitute", "替代", default=""),
+            "notes": _get(s, "notes", "step_notes", "步骤说明", "说明", default=""),
+            "rationale": _get(s, "rationale", "reason", "why", "理由", default=""),
         })
     # equipment
     for e in _as_list_of_dict(g("equipment", "devices", "设备", "仪器")):
@@ -327,6 +329,13 @@ def budget(plan, prices=None):
 
 # ----------------------------------------------------------------- 检查
 NONBLANK_CONTROL = {"positive", "negative", "vehicle", "dose", "gradient", "阳性", "阴性", "溶剂", "剂量", "梯度", "载体"}
+TEMPLATE_PLACEHOLDER_RE = re.compile(r"(?i)\b(?:TODO|TBD)\b|待补充|待定|待填写|待完善")
+GENERIC_FLOW_PHRASE = "准备样品—设置对照—检测分析—统计分析"
+
+
+def _template_hit(text):
+    s = str(text or "")
+    return bool(TEMPLATE_PLACEHOLDER_RE.search(s) or GENERIC_FLOW_PHRASE in s)
 
 
 def is_dep(role):
@@ -351,6 +360,22 @@ def booking_usage(plan, cons):
                        if (e.get("name") in s.get("equipment", []) or e.get("id") in s.get("equipment", [])))
         if bk is not None and used is not None and used > bk + 1e-9:
             out.append((e.get("name") or e.get("id"), used, bk))
+    return out
+
+
+def booking_details(plan, cons):
+    """每台设备的占用/上限/余量（用于 plan.md 的数值核算展示）。"""
+    cons = cons or {}
+    out = []
+    for e in plan.get("equipment", []):
+        bk = (cons.get("booking") or {}).get(e.get("name")) or (cons.get("booking") or {}).get(e.get("id"))
+        used = e.get("booked_min")
+        if used is None:
+            used = sum(s.get("duration_min") or 0 for s in plan.get("steps", [])
+                       if (e.get("name") in s.get("equipment", []) or e.get("id") in s.get("equipment", [])))
+        out.append({"equipment": e.get("name") or e.get("id"), "used_min": used, "cap_min": bk,
+                    "headroom_min": (bk - used) if bk is not None and used is not None else None,
+                    "over": bool(bk is not None and used is not None and used > bk + 1e-9)})
     return out
 
 
@@ -403,6 +428,7 @@ def check(plan, cons=None):
         need(bool(str(s.get("name", "")).strip()), "V5", "步骤 %s 缺 name" % s.get("id"))
     sch = schedule(plan)
     st["schedule_total_min"] = round(sch["total_min"], 1)
+    st["time_limit_min"] = cons.get("time_limit_min")
     need(not sch["cycle"], "V5", "步骤依赖有环：%s" % sch["cycle"])
     need(not sch["missing_deps"], "V5", "depends_on 指向不存在的步骤：%s" % sch["missing_deps"], W)
     tl = cons.get("time_limit_min")
@@ -416,6 +442,7 @@ def check(plan, cons=None):
         need(not bad, "V5", "步骤 %s 引用了未列出的设备 %s" % (s.get("id"), bad), W)
     for name, used, bk in booking_usage(plan, cons):
         need(False, "BOOKING", "%s: %s>%s" % (name, used, bk))
+    st["booking"] = booking_details(plan, cons)
     # V7 预算
     b = budget(plan, cons.get("prices"))
     st["budget_total"] = round(b["total"], 2)
@@ -464,6 +491,36 @@ def check(plan, cons=None):
     # V12 确认项 / 假设前提
     need(bool(plan.get("confirmations")) or bool(plan.get("assumptions")), "V12",
          "既没有确认项（安全/伦理/设备排期/专家）也没有假设前提")
+    # V13 模板占位/套话（核心字段 error；其它字段 warning；不误伤正常术语）
+    core_vals = []
+    for h in plan.get("hypotheses", []):
+        hid = h.get("id") or "?"
+        for f in ("statement", "test", "falsified_if"):
+            core_vals.append(("hypotheses[%s].%s" % (hid, f), h.get(f)))
+    for c in plan.get("controls", []):
+        core_vals.append(("controls[%s].excludes" % (c.get("name") or "?"), c.get("excludes")))
+    for p in plan.get("parameters", []):
+        core_vals.append(("parameters[%s].basis" % (p.get("name") or "?"), p.get("basis")))
+    for fld, val in core_vals:
+        need(not _template_hit(val), "V13", "核心字段 %s 出现模板占位/套话：%s" % (fld, str(val)[:80]))
+    other_vals = []
+    def collect(prefix, vals):
+        for i, v in enumerate(vals if isinstance(vals, list) else [vals]):
+            if isinstance(v, dict):
+                for k2, v2 in v.items():
+                    other_vals.append(("%s[%d].%s" % (prefix, i, k2), v2))
+            else:
+                other_vals.append(("%s[%d]" % (prefix, i), v))
+    for key in ("notes", "uncertainty", "assumptions", "constraints"):
+        collect(key, plan.get(key))
+    for key in ("variables", "steps", "equipment", "materials", "readouts", "risks", "sources", "confirmations"):
+        collect(key, plan.get(key, []))
+    for fld, val in other_vals:
+        if _template_hit(val):
+            W.append("V13 字段 %s 出现模板占位/套话，建议改为具体科学内容：%s" % (fld, str(val)[:80]))
+    for r in plan.get("risks", []):
+        if str(r.get("mitigation", "")).strip() in ("注意安全", "注意安全。") and not str(r.get("fallback", "")).strip():
+            W.append("V13 风险 %s 只有『注意安全』，没有具体措施/替代路径" % (r.get("id") or r.get("mode") or "?"))
     st["steps"] = len(plan.get("steps", []))
     st["hypotheses"] = len(plan.get("hypotheses", []))
     st["controls"] = len(plan.get("controls", []))

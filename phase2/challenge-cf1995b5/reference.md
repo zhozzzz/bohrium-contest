@@ -52,8 +52,8 @@
 
 ## 硬规则与 status
 
-- V1 六类要素；V2 假设可检验+否证条件；V3 变量角色/定义/测量/单位；V4 对照≥2 且至少一个非空白（**error**）；V5 步骤/依赖/设备引用；V6 关键路径 ≤ 时间上限；V7 预算 ≤ 上限（契约与 plan 更严者；缺单价 warning）；V8 range/setpoint/domain/basis（basis 为 **error**）；V9 ≥3 风险且 mode/signal/threshold/mitigation/fallback/stop_loss（均 **error**）；V10 因变量判读；V11 sources 每条 ref+locator（**error**）；V12 confirmations 或 assumptions（**error**）；BOOKING 用量 ≤ 契约（**error**）。
-- `status=success` 条件：核心 plan 文件生成、V1–V12+BOOKING 无 error、预算/时间/booking/参数域无越界、required_files 齐全。非阻断 warnings/材料读取提示/可选材料缺失可以留在 `uncertainty` 且仍 success；有可修 error 时 Agent 必须继续（见 SKILL 三步循环）。
+- V1 六类要素；V2 假设可检验+否证条件；V3 变量角色/定义/测量/单位；V4 对照≥2 且至少一个非空白（**error**）；V5 步骤/依赖/设备引用；V6 关键路径 ≤ 时间上限；V7 预算 ≤ 上限（契约与 plan 更严者；缺单价 warning）；V8 range/setpoint/domain/basis（basis 为 **error**）；V9 ≥3 风险且 mode/signal/threshold/mitigation/fallback/stop_loss（均 **error**）；V10 因变量判读；V11 sources 每条 ref+locator（**error**）；V12 confirmations 或 assumptions（**error**）；V13 模板占位/套话（核心字段 error，其它字段 warning）；BOOKING 用量 ≤ 契约（**error**）。
+- `status=success` 条件：核心 plan 文件生成、V1–V13+BOOKING 无 error、预算/时间/booking/参数域无越界、required_files 齐全。非阻断 warnings/材料读取提示/可选材料缺失可以留在 `uncertainty` 且仍 success；有可修 error 时 Agent 必须继续（见 SKILL 三步循环）。
 - `run.py` 退出码：0=success；6=partial；1=参数/IO 错误。`check_plan.py`：0=PASS；5=FAIL。`render_plan.py`：0=写出；1=错。
 
 ## result.json 字段

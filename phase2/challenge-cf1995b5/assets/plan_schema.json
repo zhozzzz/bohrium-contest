@@ -4,6 +4,7 @@
   "based_on": "修订时基于的原版本 id",
   "title": "方案标题",
   "objective": "研究目标（一句话）",
+  "notes": "可选：顶层设计说明/局限/调整考量（字符串或字符串数组）",
   "hypotheses": [
     {"id": "H1", "statement": "可检验的陈述（含条件与方向）", "test": "怎么检验（组别/统计）",
      "falsified_if": "什么结果算否定", "variables": ["自变量名", "因变量名"]}
@@ -21,7 +22,9 @@
   "steps": [
     {"id": "S1", "name": "步骤名", "duration_min": 30, "depends_on": [], "equipment": ["E1"],
      "materials": ["M1"], "params": {"温度": 25}, "optional": false,
-     "alternatives": "显式可替代步骤/规格；没有就留空"}
+     "alternatives": "显式可替代步骤/规格；没有就留空",
+     "notes": "可选：步骤级说明（操作要点/质量注意）",
+     "rationale": "可选：这一步为什么这样设计/与假设的关系"}
   ],
   "equipment": [{"id": "E1", "name": "酶标仪", "model": "型号", "range": "量程", "alternatives": "可替代项/不可替代"}],
   "materials": [{"id": "M1", "name": "试剂", "spec": "规格", "qty": 1, "unit": "盒", "unit_price": 0,

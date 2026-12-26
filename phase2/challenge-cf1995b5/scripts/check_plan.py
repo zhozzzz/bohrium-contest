@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_plan.py — 复核一份 plan.json（V1–V12 硬规则 + BOOKING）。
+"""check_plan.py — 复核一份 plan.json（V1–V13 硬规则 + BOOKING；V13 查模板占位/套话）。
 
 用法: python scripts/check_plan.py --plan plan.json [--case case.json] [--input /input] --out check.json
 退出码 0 = PASS；5 = FAIL（errors 非空）。

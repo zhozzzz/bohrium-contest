@@ -36,8 +36,8 @@ python3 scripts/run.py --input <输入目录> --out out --work work
 | `example_case_scan.json` | `run.py` 从 case/材料认出的约束（含 `candidate_versions`、`materials`、`contract_conflicts`） |
 | `example_plan_compare.md` | 候选比较表（版本列）与推荐 |
 | `example_plan.json` | 选中的方案（canonical schema；含 `version`/`sources`） |
-| `example_plan.md` | 人读方案（版本 + 10 节：假设/变量/对照/步骤/设备材料/参数/判读/风险/确认项/依据） |
-| `example_plan_check.json` | `check_plan.py` 复核结果（V1–V12 + BOOKING） |
+| `example_plan.md` | 人读方案（科学论证主文 + 资源核算；含设计说明/步骤说明/风险/确认/来源；v4 可完整渲染 notes/uncertainty/constraints） |
+| `example_plan_check.json` | `check_plan.py` 复核结果（V1–V13 + BOOKING） |
 | `example_result.json` | `result.json`（含 `plan_origin`/`sources`/`contracts`/`output_contract_notes`/`revision` 等新字段） |
 
 **说明**：case 与数字均为自造，用来演示流程与计算；**不是官方固定案例的结果**，不代表官方评分。
