@@ -23,6 +23,48 @@ def has_latin(s):
     return bool(_LATIN_RE.search(str(s or "")))
 
 
+def is_cjk_char(ch):
+    if not ch:
+        return False
+    o = ord(ch)
+    return (0x3400 <= o <= 0x4DBF or 0x4E00 <= o <= 0x9FFF or 0xF900 <= o <= 0xFAFF or
+            0x3000 <= o <= 0x303F or 0x3040 <= o <= 0x30FF or 0xFF00 <= o <= 0xFF60)
+
+
+def normalize_text(s):
+    """逐字比较用的规范化（不删真实空格）：Unicode NFC；NBSP/窄空格/全角空格→普通空格；连续空白折叠为 1 个；去首尾空白。"""
+    s = unicodedata.normalize("NFC", str(s or ""))
+    for ch in ("\u00a0", "\u202f", "\u2009", "\u2007", "\u2005", "\u3000"):
+        s = s.replace(ch, " ")
+    s = re.sub(r"\s+", " ", s)
+    return s.strip()
+
+
+def compact_text(s):
+    """仅用于「排版换行/空格差异」的诊断对照：去掉全部空白后比较（不用于 exact_match 主判据）。"""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", str(s or "")))
+
+
+_OPEN_PUNCT = "([{（【《〈「『“‘"
+_CLOSE_PUNCT = ")]}）】》〉」』”’,.;:!?，。、；：！？"
+
+
+def join_rendered(lines):
+    """把排版行拼回整句：CJK–CJK、左括号/左引号之后、右括号/句末标点之前不加空格，其余边界加 1 个空格（忠实还原换行处真实文字）。"""
+    out = ""
+    for l in lines or []:
+        t = str(l.get("text") if isinstance(l, dict) else l)
+        if t == "":
+            continue
+        if not out:
+            out = t
+            continue
+        a, b = out[-1], t[0]
+        glue = (is_cjk_char(a) and is_cjk_char(b)) or (a in _OPEN_PUNCT) or (b in _CLOSE_PUNCT)
+        out += ("" if glue else " ") + t
+    return out
+
+
 def norm_lang(v):
     """把各种写法的语言要求归一为 'zh' / 'en' / 'bilingual' / None。"""
     if isinstance(v, dict):
@@ -48,9 +90,9 @@ def split_bilingual(text):
         if sep in t:
             a, b = t.split(sep, 1)
             b = b.rstrip("）) ")
-            if has_cjk(a) and has_latin(b) and not has_cjk(b):
-                return a.strip(), b.strip()
-            if has_latin(a) and has_cjk(b) and not has_latin(a):
+            if has_cjk(a) and has_latin(b) and not has_cjk(b) and latin_prose_words(b):
+                return a.strip(), b.strip()   # 只有拉丁侧是“整句英文”才拆；"(MPa)"、" (°C/10 min)" 这类单位括号不拆
+            if has_cjk(b) and not has_cjk(a) and latin_prose_words(a):
                 return b.strip(), a.strip()
     if has_cjk(t) and has_latin(t):
         # 中文在前英文在后（或反之）按 CJK 段与拉丁段切开
@@ -58,7 +100,7 @@ def split_bilingual(text):
         if m and m.start() > 0 and not has_cjk(t[:m.start()]):
             return t[m.start():].strip(), t[:m.start()].strip()
         m2 = re.search(r"[A-Za-z].*$", t)
-        if m2 and m2.start() > 0 and has_cjk(t[:m2.start()]):
+        if m2 and m2.start() > 0 and has_cjk(t[:m2.start()]) and latin_prose_words(t[m2.start():]):
             return t[:m2.start()].strip(), t[m2.start():].strip()
     return (t, "") if has_cjk(t) else ("", t)
 
@@ -99,8 +141,12 @@ def text_width(text, size):
 
 
 # ---------------------------------------------------------------- 不可拆分的“数值+单位 / 符号”组
-_UNIT_RE = re.compile(
-    r"^(%|‰|°C|℃|K|mg|g|kg|µg|μg|ng|mL|ml|L|µL|μL|nL|mM|µM|μM|nM|M|mol|mmol|kPa|MPa|GPa|Pa|eV|keV|MeV|Hz|kHz|MHz|GHz|nm|µm|μm|mm|cm|m|km|ms|µs|μs|ns|s|min|h|d|day|days|yr|years?|a\.u\.|AU|W|mW|kW|V|mV|A|mA|Ω|ohm|J|kJ|cal|kcal|rpm|×)$", re.I)
+_UNIT_BASE = ("%|‰|°C|℃|°|K|mg|g|kg|µg|μg|ng|mL|ml|L|µL|μL|nL|mM|µM|μM|nM|M|mol|mmol|µmol|μmol|kPa|MPa|GPa|Pa|eV|keV|MeV|"
+             "Hz|kHz|MHz|GHz|nm|µm|μm|pm|mm|cm|dm|m|km|ms|µs|μs|ns|ps|s|min|h|d|day|days|wk|yr|years?|a\\.u\\.|AU|W|mW|kW|"
+             "V|mV|kV|A|mA|Ω|ohm|J|kJ|MJ|cal|kcal|rpm|×|/|·")
+# 指数/下标后缀：⁻¹ ⁻² ⁻³ ⁺ ⁰ ¹ ² ³ ₀ ₁ ₂ ₃ 或 ^-1 / [-1] 写法
+_EXP = r"(?:[\^]?[\-−]?[0-9]+|[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]+)?"
+_UNIT_RE = re.compile(r"^(?:%s)%s(?:[·/]?(?:%s)%s)?$" % (_UNIT_BASE, _EXP, _UNIT_BASE, _EXP), re.I)
 
 
 def tokenize(text):
@@ -110,7 +156,7 @@ def tokenize(text):
     i = 0
     while i < len(raw):
         tok = raw[i]
-        if re.fullmatch(r"\d[\d.,]*", tok or ""):
+        if re.fullmatch(r"\d[\d.,]*(?:[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]+)?", tok or ""):
             j = i + 1
             glue = tok
             while j < len(raw):
@@ -159,6 +205,19 @@ def wrap_lines(text, size, max_w, max_lines=None):
             cur = piece
     if cur.strip():
         lines.append(cur.rstrip())
+    # 行首/行尾禁则：左括号、左引号不留在行尾；右括号、句末标点不放行首（移动后不增删任何字符）
+    for i in range(len(lines) - 1):
+        moved = True
+        guard = 0
+        while moved and guard < 6:
+            moved = False
+            guard += 1
+            if len(lines[i]) > 1 and lines[i][-1] in _OPEN_PUNCT:
+                lines[i], lines[i + 1] = lines[i][:-1].rstrip(), lines[i][-1] + lines[i + 1].lstrip()
+                moved = True
+            if lines[i + 1] and lines[i + 1][0] in _CLOSE_PUNCT:
+                lines[i], lines[i + 1] = lines[i] + lines[i + 1][0], lines[i + 1][1:].lstrip()
+                moved = True
     if not lines:
         lines = [""]
     if max_lines is not None and len(lines) > max_lines:
@@ -233,39 +292,79 @@ def build_label_texts(item, lang, glossary=None):
     if not zh:
         zh = rep or pick("original", "from", "old", "before", "bad", "wrong") or ""
         note.append("zh_from_given_text_not_translated")
-        if not has_cjk(zh) and has_latin(zh):
+        if (not has_cjk(zh)) and latin_prose_words(zh):
             note.append("LANG_CONFLICT_zh_required_but_text_is_Latin")
     return [zh], [], ",".join(note) or "given"
 
 
+_UNIT_LATIN_RE = re.compile(
+    r"(?:°C|℃|°|MPa|kPa|GPa|Pa|mg|kg|µg|μg|ng|mL|ml|µL|μL|nL|mM|µM|μM|nM|mol|mmol|kHz|MHz|GHz|Hz|eV|keV|MeV|"
+    r"nm|µm|μm|mm|cm|km|ms|µs|μs|ns|min|hr|rpm|a\.u\.|AU|OD\d*|pH|SD|SEM|CV|IC50|EC50|CO₂?|O₂?|N₂?|H₂O|R²|\bn\b)", re.I)
+
+
+def latin_prose_words(s):
+    """抽出“整句拉丁文”的单词：先去掉单位/符号/化学式（°C、MPa、CO₂、OD、SD…）与数字，剩下的 ≥2 字母词视为拉丁文内容。"""
+    t = _UNIT_LATIN_RE.sub(" ", str(s or ""))
+    return re.findall(r"[A-Za-z]{2,}", t)
+
+
+def _lang_neutral(s):
+    """语言中性标签：无中文、无整句拉丁文，只有数字/符号/单位（如 ±0.05、10⁻³ s⁻¹、37 °C）。"""
+    t = str(s or "")
+    if not t.strip() or has_cjk(t) or latin_prose_words(t):
+        return False
+    return bool(re.search(r"[0-9⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉±°%μµ]", t))
+
+
+def zh_text_ok(s):
+    s = str(s or "")
+    if not s.strip():
+        return False
+    if has_cjk(s):
+        return not latin_prose_words(s)
+    return _lang_neutral(s)
+
+
+def en_text_ok(s):
+    s = str(s or "")
+    if not s.strip() or has_cjk(s):
+        return False
+    return bool(has_latin(s)) or _lang_neutral(s)
+
+
 def check_language(lines_zh, lines_en, lang):
-    """语言版本是否严格符合要求。返回 (ok, detail)。"""
+    """语言版本是否严格符合要求（允许单位/符号/公式；只把缺中文或含整句拉丁文判为冲突）。返回 (ok, detail)。"""
     zt = " ".join(lines_zh or [])
     et = " ".join(lines_en or [])
     if lang == "zh":
-        return (bool(zt) and has_cjk(zt) and not has_latin(zt)), "要求中文：%s" % ("中文且无拉丁字母" if (zt and has_cjk(zt) and not has_latin(zt)) else "不满足（%r）" % zt[:40])
+        ok = zh_text_ok(zt)
+        return ok, "要求中文：%s" % ("中文（允许 °C/MPa/CO₂ 等单位符号）" if ok else "不满足（%r）" % zt[:40])
     if lang == "en":
-        return (bool(et) and has_latin(et) and not has_cjk(et)), "要求英文：%s" % ("英文且无中文" if (et and has_latin(et) and not has_cjk(et)) else "不满足（%r）" % et[:40])
-    # bilingual
-    ok = bool(zt) and bool(et) and has_cjk(zt) and has_latin(et) and not has_cjk(et)
+        ok = en_text_ok(et)
+        return ok, "要求英文：%s" % ("英文/符号（允许 ±0.05、10⁻³ s⁻¹ 等）" if ok else "不满足（%r）" % et[:40])
+    ok = zh_text_ok(zt) and en_text_ok(et) and has_cjk(zt)
     return ok, "要求中英双语（中文行 %s / 英文行 %s）" % ("有" if zt else "缺", "有" if et else "缺")
 
 
 # ---------------------------------------------------------------- 字号阶梯 + 换行拟合
-def fit_block(zh_lines, en_lines, box_w, box_h, base_size, font_zh, font_en, min_size_ratio=0.55,
-              min_size=7.0, lead=1.22, en_ratio=0.9, max_lines_zh=2, max_lines_en=3):
-    """在 box_w × box_h 里拟合（中文块 + 英文块）：从 base_size 往下试，直到行数/宽/总高都放下。"""
-    size = float(base_size)
-    lo = max(float(min_size), float(base_size) * float(min_size_ratio))
-    best = None
-    while size >= lo - 1e-9:
+def fit_block(zh_lines, en_lines, box_w, box_h, base_size, font_zh, font_en, min_size_ratio=0.75,
+              min_size=11.0, lead=1.22, en_ratio=0.9, max_lines_zh=2, max_lines_en=3,
+              extra_lines=(3, 4), hard_min=7.0):
+    """在 box_w × box_h 里拟合（中文块 + 英文块）。
+    优先级：字号（不低于可读下限）> 行数（先 2/3 行，再 3/4 行合理折行）> 缩小字号。
+    可读下限 = min(base, max(11pt, 0.75×base))；下限仍放不下时停在可读下限并标 fits=False（不再一路缩到 7pt），
+    由调用方尝试「安全外扩框」（不压盖其它标签/文字与画布边界）后再拟合。hard_min 仅记录为绝对底线。"""
+    base_size = float(base_size)
+    lo_read = min(base_size, max(float(min_size), base_size * float(min_size_ratio)))
+
+    def build(size, mzh, men):
         zl = []
         for z in zh_lines:
-            zl += wrap_lines(z, size, box_w, max_lines_zh)
+            zl += wrap_lines(z, size, box_w, mzh)
         esz = round(size * en_ratio, 2)
         el = []
         for e in en_lines:
-            el += wrap_lines(e, esz, box_w, max_lines_en)
+            el += wrap_lines(e, esz, box_w, men)
         lines = []
         for t in zl:
             lines.append({"text": t, "size": round(size, 2), "font": font_zh, "lang": "zh", "w": round(text_width(t, size), 2)})
@@ -273,33 +372,28 @@ def fit_block(zh_lines, en_lines, box_w, box_h, base_size, font_zh, font_en, min
             lines.append({"text": t, "size": esz, "font": font_en, "lang": "en", "w": round(text_width(t, esz), 2)})
         total_h = sum(l["size"] * lead for l in lines) if lines else 0.0
         widest = max([l["w"] for l in lines] or [0.0])
-        ok = (widest <= box_w + 0.01) and (total_h <= box_h + 0.01) and lines
-        need_shrink_more = not ok
-        if ok:
-            best = {"lines": lines, "font_size": round(size, 2), "block_h": round(total_h, 2), "block_w": round(widest, 2),
-                    "n_lines": len(lines), "fits": True}
-            break
-        if not lines:
-            break
-        # 行数超限 / 放不下 → 缩一号
+        ok = (widest <= box_w + 0.01) and (total_h <= box_h + 0.01) and bool(lines)
+        return {"lines": lines, "font_size": round(size, 2), "block_h": round(total_h, 2), "block_w": round(widest, 2),
+                "n_lines": len(lines), "fits": bool(ok)}
+
+    caps = [(int(max_lines_zh), int(max_lines_en))]
+    if tuple(extra_lines) != caps[0]:
+        caps.append((int(extra_lines[0]), int(extra_lines[1])))
+    size = round(base_size, 2)
+    while size >= lo_read - 1e-9:
+        for (mzh, men) in caps:
+            cand = build(size, mzh, men)
+            if cand["fits"]:
+                cand["min_readable_size"] = round(lo_read, 2)
+                cand["base_size"] = round(base_size, 2)
+                return cand
         size = round(size - 0.5, 2)
-        if need_shrink_more and size < lo - 1e-9:
-            break
-    if best is None:
-        # 最小字号仍放不下：仍给出结果，但标 fits=False，让核对器如实报告
-        size = max(lo, float(min_size))
-        zl = []
-        for z in zh_lines:
-            zl += wrap_lines(z, size, box_w)
-        esz = round(size * en_ratio, 2)
-        el = []
-        for e in en_lines:
-            el += wrap_lines(e, esz, box_w)
-        lines = [{"text": t, "size": round(size, 2), "font": font_zh, "lang": "zh", "w": round(text_width(t, size), 2)} for t in zl] + \
-                [{"text": t, "size": esz, "font": font_en, "lang": "en", "w": round(text_width(t, esz), 2)} for t in el]
-        best = {"lines": lines, "font_size": round(size, 2), "block_h": round(sum(l["size"] * lead for l in lines), 2),
-                "block_w": round(max([l["w"] for l in lines] or [0.0]), 2), "n_lines": len(lines), "fits": False}
-    return best
+    cand = build(lo_read, caps[-1][0], caps[-1][1])
+    cand["fits"] = False
+    cand["min_readable_size"] = round(lo_read, 2)
+    cand["base_size"] = round(base_size, 2)
+    cand["hard_min"] = float(hard_min)
+    return cand
 
 
 # ---------------------------------------------------------------- 几何与重叠
@@ -382,35 +476,55 @@ def overlay_svg(canvas, placed, bg="#ffffff"):
 
 
 def svg_replace_text(svg_text, replacements):
-    """在源 SVG 里把匹配 old 的 <text> 内容替换成新文本（单行 → 原样替换；多行 → <tspan> 多行）。
-    只动内容完全等于 old（trim 后）且出现次数为 1 的 <text> 元素；返回 (new_svg, [被替换的 old], [未找到的 old])。"""
+    """在源 SVG 里把匹配 old 的 <text> 元素替换成新文本。
+    - 纯文字比较（去标签后按 normalize_text 比较），因此源里用 <tspan> 写上下标/分行的文字也能匹配；
+    - 只动纯文字 == old 且出现次数为 1 的 <text>；其它元素逐字节不动；
+    - 同步写入 font-size 与 font-family（字体要求；单行写 <text>，多行每行 <tspan>，双语行可各带字体）。
+    返回 (new_svg, [被替换的 old], [未找到的 old])。"""
     done, missed = [], []
     s = svg_text
+    pat = re.compile(r"(<text\b[^>]*>)(.*?)(</text>)", re.S)
     for rep in replacements:
         old, lines = rep["old"], rep["lines"]
-        pat = re.compile(r"(<text\b[^>]*>)([^<]*)(</text>)", re.S)
-        hits = [m for m in pat.finditer(s) if m.group(2).strip() == str(old).strip()]
+        want = normalize_text(old)
+        hits = []
+        for m in pat.finditer(s):
+            inner = m.group(2)
+            p0 = normalize_text(re.sub(r"<[^>]+>", "", inner))   # tspan 紧邻拼接（10<tspan>⁻³</tspan> → 10⁻³）
+            p1 = normalize_text(re.sub(r"<[^>]+>", " ", inner))  # tspan 分行/分段（按空格合并）
+            if want in (p0, p1):
+                hits.append(m)
         if len(hits) != 1:
             missed.append(old)
             continue
         m = hits[0]
         open_tag = m.group(1)
-        fs = lines[0].get("size") if lines else None
-        if fs:
+        fs0 = lines[0].get("size") if lines else None
+        fams = []
+        for l in lines:
+            f = l.get("font")
+            if f and f not in fams:
+                fams.append(f)
+        if fs0:
             if 'font-size="' in open_tag:
-                open_tag = re.sub(r'font-size="[^"]*"', 'font-size="%.1f"' % float(fs), open_tag)
+                open_tag = re.sub(r'font-size="[^"]*"', 'font-size="%.1f"' % float(fs0), open_tag)
             else:
-                open_tag = open_tag[:-1] + ' font-size="%.1f">' % float(fs)
+                open_tag = open_tag[:-1] + ' font-size="%.1f">' % float(fs0)
+        if len(fams) == 1:
+            if 'font-family="' in open_tag:
+                open_tag = re.sub(r'font-family="[^"]*"', 'font-family="%s"' % _esc(fams[0]), open_tag)
+            else:
+                open_tag = open_tag[:-1] + ' font-family="%s">' % _esc(fams[0])
         if len(lines) == 1:
             new_inner = _esc(lines[0]["text"])
         else:
-            # 在 <text> 上加 dy 逐行 tspan（不依赖原图是否有 tspan）
             x_m = re.search(r'\bx="([^"]+)"', open_tag)
             x = x_m.group(1) if x_m else "0"
             parts = []
             for i, l in enumerate(lines):
                 dy = "0" if i == 0 else "%.2fem" % 1.22
-                parts.append('<tspan x="%s" dy="%s">%s</tspan>' % (x, dy, _esc(l["text"])))
+                fa = "" if len(fams) <= 1 else ' font-family="%s" font-size="%.1f"' % (_esc(l.get("font") or ""), float(l["size"]))
+                parts.append('<tspan x="%s" dy="%s"%s>%s</tspan>' % (x, dy, fa, _esc(l["text"])))
             new_inner = "".join(parts)
         s = s[:m.start()] + open_tag + new_inner + m.group(3) + s[m.end():]
         done.append(old)
@@ -429,15 +543,73 @@ def svg_canvas(svg_text):
 
 
 def svg_text_items(svg_text):
-    """列出源 SVG 里所有 <text> 的文字（用于“非目标文字保持不变”自检）。"""
-    return [re.sub(r"\s+", " ", m.group(1)).strip() for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", svg_text, re.S) if "<tspan" not in m.group(1)]
+    """列出源 SVG 里所有 <text> 的纯文字（含 <tspan> 嵌套写法，按空白合并；用于“非目标文字保持不变”自检）。"""
+    out = []
+    for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", svg_text, re.S):
+        plain = re.sub(r"<[^>]+>", " ", m.group(1))
+        out.append(re.sub(r"\s+", " ", plain).strip())
+    return out
+
+
+def svg_text_boxes(svg_text):
+    """粗估源 SVG 里每个 <text> 的占用框（按 font-size 与估算字宽；anchor=start/middle/end），用于“安全外扩框”避让。
+    返回 [{"text":…, "bbox":(x,y,w,h)}]。只作避让参考，不修改 SVG。"""
+    out = []
+    for m in re.finditer(r"<text\b([^>]*)>(.*?)</text>", svg_text, re.S):
+        attrs, inner = m.group(1), re.sub(r"<[^>]+>", " ", m.group(2))
+        txt = re.sub(r"\s+", " ", inner).strip()
+        xm = re.search(r'\bx="([-\d.]+)"', attrs)
+        ym = re.search(r'\by="([-\d.]+)"', attrs)
+        fm = re.search(r'font-size="([\d.]+)', attrs)
+        if not (xm and ym and fm) or not txt:
+            continue
+        size = float(fm.group(1))
+        w = text_width(txt, size)
+        h = size * 1.2
+        xv, yv = float(xm.group(1)), float(ym.group(1))
+        am = re.search(r'text-anchor="([a-z]+)"', attrs)
+        anc = am.group(1) if am else "start"
+        x0 = xv - w / 2.0 if anc == "middle" else (xv - w if anc == "end" else xv)
+        out.append({"text": txt, "bbox": (x0, yv - size * 0.95, w, h)})
+    return out
 
 
 # ---------------------------------------------------------------- 可选：PIL 位图合成
+_FONT_FAMILY_HINTS = [
+    (("noto sans cjk", "notosanscjk", "思源黑体", "source han sans", "source han"),
+     ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+      "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansSC-Regular.otf"]),
+    (("microsoft yahei", "微软雅黑", "yahei"), ["C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/msyh.ttf"]),
+    (("simhei", "黑体"), ["C:/Windows/Fonts/simhei.ttf"]),
+    (("simsun", "宋体", "songti", "nsimsun"), ["C:/Windows/Fonts/simsun.ttc", "C:/Windows/Fonts/nsimsun.ttf"]),
+    (("kaiti", "楷体", "simkai"), ["C:/Windows/Fonts/simkai.ttf"]),
+    (("fangsong", "仿宋"), ["C:/Windows/Fonts/simfang.ttf"]),
+    (("pingfang", "苹方"), ["/System/Library/Fonts/PingFang.ttc"]),
+    (("wqy", "wenquanyi", "文泉驿"), ["/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"]),
+    (("arial",), ["C:/Windows/Fonts/arial.ttf", "/Library/Fonts/Arial.ttf",
+                  "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]),
+    (("helvetica",), ["/System/Library/Fonts/Helvetica.ttc", "C:/Windows/Fonts/arial.ttf",
+                      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]),
+    (("times",), ["C:/Windows/Fonts/times.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+                  "/System/Library/Fonts/Times.ttc"]),
+    (("calibri",), ["C:/Windows/Fonts/calibri.ttf"]),
+    (("segoe",), ["C:/Windows/Fonts/segoeui.ttf"]),
+    (("dejavu",), ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]),
+]
+
+
 def find_font_file(lang, hint=None):
+    """按字体要求（族名或路径）定位字体文件：hint 可直接是字体文件路径或族名（如 'Times New Roman'、'SimHei'、'微软雅黑'）；
+    找不到映射时退回环境变量 G04_FONT_ZH / G04_FONT_EN 与各平台常用字体列表。"""
     cands = []
+    if hint and os.path.exists(str(hint)):
+        return str(hint)
     if hint:
-        cands.append(hint)
+        hl = str(hint).lower()
+        for keys, paths in _FONT_FAMILY_HINTS:
+            if any(kk in hl for kk in keys):
+                cands += paths
+                break
     env = os.environ.get("G04_FONT_ZH" if lang == "zh" else "G04_FONT_EN")
     if env:
         cands.append(env)
@@ -454,8 +626,35 @@ def find_font_file(lang, hint=None):
     return None
 
 
+def _gradient_fill(im, box):
+    """背景非均匀时的确定性填补：框内每一行按左右两侧环带中位色线性插值（对垂直/水平渐变都较稳）。"""
+    x, y, w, h = [int(round(v)) for v in box]
+    W, H = im.size
+    px = im.load()
+    med_cache = {}
+
+    def med(pts):
+        good = [p for p in pts if 0 <= p[0] < W and 0 <= p[1] < H]
+        if not good:
+            return None
+        cs = sorted((px[a, b] for a, b in good), key=lambda c: c[0] + c[1] + c[2])
+        return cs[len(cs) // 2]
+
+    for yy in range(max(0, y), min(H, y + h)):
+        L = med([(x - 1 - k, yy) for k in range(3)] + [(x - 2, yy)])
+        Rt = med([(x + w + k, yy) for k in range(3)] + [(x + w + 1, yy)])
+        if L is None or Rt is None:
+            L = Rt = med([(x + k, y - 1) for k in range(0, max(1, w), max(1, w // 6))] + [(x + k, y + h) for k in range(0, max(1, w), max(1, w // 6))]) or (255, 255, 255)
+            Rt = L
+        for xx in range(max(0, x), min(W, x + w)):
+            t = 0.0 if w <= 1 else (xx - x) / float(max(1, w - 1))
+            px[xx, yy] = tuple(int(round(L[j] * (1 - t) + Rt[j] * t)) for j in range(3))
+    return
+
+
 def pil_composite(src_image, placed, out_png, fills):
-    """在源位图上把每个标签框内用背景色盖掉旧字、再画新字。fill 由调用方采样给出。无 Pillow/字体返回 (False, 原因)。"""
+    """在源位图上把每个标签框内盖掉旧字、再画新字。fills[id] 可为 (r,g,b) 或 {"fill":…, "mode": "flat"|"gradient"}：
+    flat → 平涂；gradient（框外环带背景非均匀）→ 行向渐变填补，降低色斑/补丁感。无 Pillow/字体返回 (False, 原因)。"""
     try:
         from PIL import Image, ImageDraw, ImageFont  # type: ignore
     except Exception as e:  # noqa: BLE001
@@ -469,7 +668,14 @@ def pil_composite(src_image, placed, out_png, fills):
     for p in placed:
         if p.get("erase"):
             x, y, w, h = p["erase"]
-            dr.rectangle([x, y, x + w, y + h], fill=fills.get(p["id"], (255, 255, 255)))
+            bg = fills.get(p["id"], (255, 255, 255))
+            mode = bg.get("mode") if isinstance(bg, dict) else "flat"
+            col = (bg.get("fill") if isinstance(bg, dict) else bg) or (255, 255, 255)
+            if mode == "gradient":
+                _gradient_fill(im, p["erase"])
+                dr = ImageDraw.Draw(im)
+            else:
+                dr.rectangle([x, y, x + w, y + h], fill=col)
         yy = p["y_top"]
         for l in p["lines"]:
             fkey = (l.get("font") or "Arial", round(l["size"], 2), l["lang"])

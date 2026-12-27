@@ -19,6 +19,13 @@
     220.0,
     30.0
    ],
+   "box_original": [
+    150.0,
+    20.0,
+    220.0,
+    30.0
+   ],
+   "box_expanded": null,
    "original_text": "Temprature (°C)",
    "required_text": {
     "zh": "",
@@ -26,13 +33,22 @@
    },
    "actual_rendered_text": "Temperature (°C)",
    "exact_match": true,
+   "exact_match_compact": true,
+   "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
    "language_required": "en",
    "language_ok": true,
    "font": [
     "Arial"
    ],
+   "font_required": {
+    "zh": "Noto Sans CJK SC",
+    "en": "Arial"
+   },
    "font_size": 16.0,
+   "font_size_ratio": 1.0,
+   "min_readable_size": 12.0,
    "n_lines": 1,
+   "background": null,
    "fits_in_box": true,
    "inside_canvas": true,
    "overlaps": [],
@@ -46,6 +62,13 @@
     160.0,
     28.0
    ],
+   "box_original": [
+    0.0,
+    160.0,
+    160.0,
+    28.0
+   ],
+   "box_expanded": null,
    "original_text": "Presure (kPa)",
    "required_text": {
     "zh": "",
@@ -53,13 +76,22 @@
    },
    "actual_rendered_text": "Pressure (kPa)",
    "exact_match": true,
+   "exact_match_compact": true,
+   "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
    "language_required": "en",
    "language_ok": true,
    "font": [
     "Arial"
    ],
+   "font_required": {
+    "zh": "Noto Sans CJK SC",
+    "en": "Arial"
+   },
    "font_size": 15.4,
+   "font_size_ratio": 1.0,
+   "min_readable_size": 11.55,
    "n_lines": 1,
+   "background": null,
    "fits_in_box": true,
    "inside_canvas": true,
    "overlaps": [],
@@ -73,6 +105,13 @@
     140.0,
     26.0
    ],
+   "box_original": [
+    220.0,
+    312.0,
+    140.0,
+    26.0
+   ],
+   "box_expanded": null,
    "original_text": "Sampl",
    "required_text": {
     "zh": "",
@@ -80,13 +119,22 @@
    },
    "actual_rendered_text": "Sample ID",
    "exact_match": true,
+   "exact_match_compact": true,
+   "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
    "language_required": "en",
    "language_ok": true,
    "font": [
     "Arial"
    ],
+   "font_required": {
+    "zh": "Noto Sans CJK SC",
+    "en": "Arial"
+   },
    "font_size": 14.3,
+   "font_size_ratio": 1.0,
+   "min_readable_size": 11.0,
    "n_lines": 1,
+   "background": null,
    "fits_in_box": true,
    "inside_canvas": true,
    "overlaps": [],

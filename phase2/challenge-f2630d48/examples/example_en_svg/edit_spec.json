@@ -6,6 +6,11 @@
   640.0,
   400.0
  ],
+ "font_requirements": {
+  "zh": "Noto Sans CJK SC",
+  "en": "Arial"
+ },
+ "font_source": "case.json 字体字段（fonts/font_requirements/font/font_family/font_name/字体…）或默认",
  "edits": [
   {
    "id": "L1",
@@ -15,6 +20,13 @@
     220.0,
     30.0
    ],
+   "box_original": [
+    150.0,
+    20.0,
+    220.0,
+    30.0
+   ],
+   "box_expanded": null,
    "old_text": "Temprature (°C)",
    "new_text": "Temperature (°C)",
    "lines": [
@@ -27,8 +39,13 @@
     }
    ],
    "font_size": 16.0,
+   "font_size_ratio": 1.0,
+   "fonts": [
+    "Arial"
+   ],
    "font_zh": "Noto Sans CJK SC",
-   "font_en": "Arial"
+   "font_en": "Arial",
+   "background": null
   },
   {
    "id": "L2",
@@ -38,6 +55,13 @@
     160.0,
     28.0
    ],
+   "box_original": [
+    0.0,
+    160.0,
+    160.0,
+    28.0
+   ],
+   "box_expanded": null,
    "old_text": "Presure (kPa)",
    "new_text": "Pressure (kPa)",
    "lines": [
@@ -50,8 +74,13 @@
     }
    ],
    "font_size": 15.4,
+   "font_size_ratio": 1.0,
+   "fonts": [
+    "Arial"
+   ],
    "font_zh": "Noto Sans CJK SC",
-   "font_en": "Arial"
+   "font_en": "Arial",
+   "background": null
   },
   {
    "id": "L3",
@@ -61,6 +90,13 @@
     140.0,
     26.0
    ],
+   "box_original": [
+    220.0,
+    312.0,
+    140.0,
+    26.0
+   ],
+   "box_expanded": null,
    "old_text": "Sampl",
    "new_text": "Sample ID",
    "lines": [
@@ -73,14 +109,20 @@
     }
    ],
    "font_size": 14.3,
+   "font_size_ratio": 1.0,
+   "fonts": [
+    "Arial"
+   ],
    "font_zh": "Noto Sans CJK SC",
-   "font_en": "Arial"
+   "font_en": "Arial",
+   "background": null
   }
  ],
  "hard_constraints": [
   "只改目标文字",
   "不翻译/不删限定语",
   "语言版本严格=en",
-  "非目标图形不变"
+  "非目标图形不变",
+  "字体按 font_requirements（zh=Noto Sans CJK SC / en=Arial）"
  ]
 }

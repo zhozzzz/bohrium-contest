@@ -11,6 +11,9 @@
 | L2 | Presure (kPa) | Pressure (kPa) | 是 | 是 | 15.4 | 1 | 是 |  |
 | L3 | Sampl | Sample ID | 是 | 是 | 14.3 | 1 | 是 |  |
 
+- 逐字比较规则：NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）；另记 `exact_match_compact`（去空白对照，仅用于诊断换行/空格差异）。
+- 字体要求：中文字体 `Noto Sans CJK SC`，英文字体 `Arial`（写入 SVG `font-family`/`tspan`、edit_spec、生图提示词）。
+
 ## 输出文件
 - `label_plan`：label_plan.json
 - `updated_svg`：updated.svg

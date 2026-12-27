@@ -29,7 +29,8 @@ LABEL_KEYS = ("labels", "label_edits", "edits", "replacements", "label_targets",
               "文字修正", "标签", "标签列表", "修改项")
 GLOSS_KEYS = ("glossary", "terms", "translation_table", "bilingual_pairs", "bilingual_table", "term_map", "name_map",
               "对照表", "中英对照表", "术语表", "中英对照")
-FONT_KEYS = ("fonts", "font_requirements", "font", "font_family", "字体", "字体要求")
+FONT_KEYS = ("fonts", "font_requirements", "font_requirement", "font", "font_family", "font_name", "font_type",
+             "typeface", "typography", "fonts_required", "字体", "字体要求", "字体族")
 IMAGE_KEYS = ("image", "input_image", "figure", "source_image", "image_path", "figure_path", "file", "base_image",
               "original_image", "input_figure", "图片", "原图", "图稿")
 
@@ -135,9 +136,9 @@ def parse_labels(case, lang, canvas, bbox_mode):
                   "bilingual_text", "zh_en", "both", "双语"):
             if k in d and isinstance(d[k], str):
                 dd[k] = d[k]
-        for k in ("font", "font_family", "family", "font_path", "字体"):
+        for k in ("font", "font_family", "family", "font_path", "font_name", "typeface", "字体"):
             if k in d:
-                dd["font"] = d[k]
+                dd["font"] = _font_name_of(d[k]) or d[k]
         for k in ("font_size", "size", "fontsize", "字号"):
             if k in d and isinstance(d[k], (int, float, str)):
                 try:
@@ -151,20 +152,36 @@ def parse_labels(case, lang, canvas, bbox_mode):
     return out
 
 
+def _font_name_of(v):
+    """从字符串 / dict / list 里取字体族名。"""
+    if isinstance(v, str):
+        return v.strip() or None
+    if isinstance(v, (list, tuple)):
+        for it in v:
+            n = _font_name_of(it)
+            if n:
+                return n
+        return None
+    if isinstance(v, dict):
+        for k in ("family", "name", "font", "font_family", "font_name", "value", "face"):
+            if isinstance(v.get(k), str) and v[k].strip():
+                return v[k].strip()
+    return None
+
+
 def case_fonts(case, args):
+    """读 case 的字体要求（支持 fonts / font_requirements / font / font_family / font_name / typeface / 字体 等；字符串/dict/列表）。"""
     v = _first(case, FONT_KEYS)
     zh = en = None
     if isinstance(v, dict):
-        zh = v.get("zh") or v.get("cn") or v.get("chinese") or v.get("中文")
-        en = v.get("en") or v.get("english") or v.get("latin")
+        zh = _font_name_of(v.get("zh") or v.get("cn") or v.get("chinese") or v.get("中文") or v.get("cjk"))
+        en = _font_name_of(v.get("en") or v.get("english") or v.get("latin") or v.get("英文") or v.get("western"))
         if not (zh or en):
-            zh = en = v.get("family") or v.get("name")
-        if isinstance(zh, dict):
-            zh = zh.get("family") or zh.get("name")
-        if isinstance(en, dict):
-            en = en.get("family") or en.get("name")
+            zh = en = _font_name_of(v)
+    elif isinstance(v, (list, tuple)):
+        en = _font_name_of(v)
     elif isinstance(v, str):
-        en = v
+        en = v.strip() or None
     return (args.font_zh or zh or "Noto Sans CJK SC", args.font_en or en or "Arial")
 
 
@@ -196,40 +213,95 @@ def _canvas_from_image(path):
         return None
 
 
-def plan_labels(labels, lang, args, canvas, fonts, glossary, log, un):
+def expand_bbox(bbox, need_w, need_h, canvas, obstacles):
+    """安全外扩框：在画布内、避让障碍框（其它标签框/估计文字框，重叠 >2% 视为碰撞）的前提下对称外扩，尽量接近 need_w × need_h。"""
+    x, y, w, h = bbox
+    W, H = canvas
+    dx = min(max(0.0, (need_w - w) / 2.0), max(0.0, x), max(0.0, W - (x + w)))
+    dy = min(max(0.0, (need_h - h) / 2.0), max(0.0, y), max(0.0, H - (y + h)))
+
+    def collides(ddx, ddy):
+        nb = (x - ddx, y - ddy, w + 2 * ddx, h + 2 * ddy)
+        for ob in obstacles or []:
+            if ob and K.overlap(nb, ob)[1] > 0.02:
+                return True
+        return False
+
+    while (dx > 0.5 or dy > 0.5) and collides(dx, dy):
+        dx *= 0.85
+        dy *= 0.85
+    if collides(dx, dy):
+        dx = dy = 0.0
+    return (x - dx, y - dy, w + 2 * dx, h + 2 * dy)
+
+
+def plan_labels(labels, lang, args, canvas, fonts, glossary, log, un, obstacles=None):
     fz, fe = fonts
     W, H = (canvas or (1000, 600))
     plan = []
     for it in labels:
         zh_lines, en_lines, src_note = K.build_label_texts(it, lang, glossary)
         lang_ok, lang_detail = K.check_language(zh_lines, en_lines, lang)
-        bbox = it.get("bbox")
-        if not bbox:
+        bbox0 = it.get("bbox")
+        if not bbox0:
             bw, bh = W * 0.42, H * 0.14
             bw, bh = min(bw, 480.0), min(bh, 90.0)
-            bbox = (W * 0.06, H * (0.06 + 0.10 * (len(plan) % 4)), bw, bh)
+            bbox0 = (W * 0.06, H * (0.06 + 0.10 * (len(plan) % 4)), bw, bh)
             un.append("标签 %s 没有给出位置/框：按默认区域摆放（%s）；请在 label_plan.json 里核对或按题面微调" % (it["id"], it.get("raw", {}).get("position_hint") or "左上默认"))
+        bbox = tuple(float(v) for v in bbox0)
         raw_txt = " ".join(zh_lines + en_lines).strip()
         base = it.get("size") or args.base_size or max(8.0, min(bbox[3] * 0.55, 16.0 if len(raw_txt) <= 24 else 13.0))
         base = float(min(base, bbox[3] * 0.9 if bbox[3] else base))
         fit = K.fit_block(zh_lines, en_lines, bbox[2], bbox[3], base, it.get("font") or fz, it.get("font") or fe)
+        box_expanded = None
         if not fit["fits"]:
-            un.append("标签 %s 在给定框 %.0f×%.0f 内放不下（最小字号仍溢出），已尽量缩小；可能需要扩大框/减行或人工微调位置" % (it["id"], bbox[2], bbox[3]))
+            obs = [o for o in (obstacles or []) if o and K.overlap(o, bbox)[1] <= 0.3]
+            newb = expand_bbox(bbox, fit["block_w"] + 4.0, fit["block_h"] + 4.0, (W, H), obs)
+            if newb[2] > bbox[2] + 0.5 or newb[3] > bbox[3] + 0.5:
+                fit2 = K.fit_block(zh_lines, en_lines, newb[2], newb[3], base, it.get("font") or fz, it.get("font") or fe)
+                if fit2["block_w"] <= newb[2] + 0.01 and fit2["block_h"] <= newb[3] + 0.01:
+                    fit2["fits"] = True
+                box_expanded = {"from": [round(v, 2) for v in bbox], "to": [round(v, 2) for v in newb],
+                                "why": "可读字号下限仍放不下 → 在不压盖其它标签/文字框与画布边界内安全外扩"}
+                un.append("标签 %s 在原框内按可读字号（≥0.75×base 且 ≥11pt）放不下：已安全外扩框 %s → %s（避让其它标签/文字框与画布边界；位图路线未能避让图形元素；如与图形冲突请改用生图局部修复或人工微调）"
+                          % (it["id"], box_expanded["from"], box_expanded["to"]))
+                bbox = tuple(newb)
+                fit = fit2
+        if not fit["fits"]:
+            un.append("标签 %s 在给定框 %.0f×%.0f 内放不下（在可读字号下限 %s pt 仍溢出，已按可读下限输出，不再缩到 7pt）：可能需要扩大框/减行或人工微调位置"
+                      % (it["id"], bbox[2], bbox[3], fit.get("font_size")))
         x = bbox[0] + bbox[2] / 2.0
         y_top = bbox[1] + max(0.0, (bbox[3] - fit["block_h"]) / 2.0)
         if not fit["fits"]:
             y_top = bbox[1]
-        actual = " ".join(l["text"] for l in fit["lines"]).strip()
-        required = " ".join(zh_lines + en_lines).strip() if lang != "zh" else " ".join(zh_lines).strip()
+        actual = K.join_rendered(fit["lines"])
+        zh_full = " ".join(zh_lines).strip()
+        en_full = " ".join(en_lines).strip()
+        if lang == "zh":
+            required = zh_full
+        elif lang == "en":
+            required = en_full
+        else:
+            required = " ".join([t for t in (zh_full, en_full) if t]).strip()
+        ex = bool(required) and (K.normalize_text(actual) == K.normalize_text(required))
+        ex_compact = bool(required) and (K.compact_text(actual) == K.compact_text(required))
         rec = {"id": it["id"], "original": it.get("original", ""), "language": lang,
-               "required_text": {"zh": " ".join(zh_lines).strip(), "en": " ".join(en_lines).strip()},
+               "required_text": {"zh": zh_full, "en": en_full},
                "lines": fit["lines"], "font_size": fit["font_size"], "n_lines": fit["n_lines"],
+               "font_size_ratio": round(float(fit["font_size"]) / float(base), 3) if base else None,
+               "min_readable_size": fit.get("min_readable_size"), "base_size": round(float(base), 2),
                "block_w": fit["block_w"], "block_h": fit["block_h"], "fits": fit["fits"],
-               "bbox": [round(v, 2) for v in bbox], "x": round(x, 2), "y_top": round(y_top, 2), "anchor": it.get("anchor") or "middle",
+               "bbox": [round(v, 2) for v in bbox], "box_original": [round(v, 2) for v in bbox0], "box_expanded": box_expanded,
+               "x": round(x, 2), "y_top": round(y_top, 2), "anchor": it.get("anchor") or "middle",
                "text_source": src_note, "language_ok": bool(lang_ok), "language_detail": lang_detail,
-               "actual_text": actual,
-               "exact_match": actual.replace(" ", "") == required.replace(" ", "") and bool(required),
+               "actual_text": actual, "exact_match": ex, "exact_match_compact": ex_compact,
+               "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
                "notes": []}
+        if box_expanded:
+            rec["notes"].append("框已安全外扩（见 box_expanded）")
+        if ex_compact and not ex:
+            rec["notes"].append("仅空格/换行差异（exact_match=false, compact=true）：给定文字里的空格未被改写")
+            un.append("标签 %s 与要求文字只差空格（实际=%r，要求=%r）：如实记 exact_match=false" % (it["id"], actual[:40], required[:40]))
         if not lang_ok:
             rec["notes"].append(lang_detail)
             un.append("标签 %s 语言版本检查未通过：%s（不自行翻译；请核对 case 给的语言字段/替换文本）" % (it["id"], lang_detail))
@@ -253,8 +325,8 @@ def plan_labels(labels, lang, args, canvas, fonts, glossary, log, un):
     return plan
 
 
-def sample_fill(src_image, bbox):
-    """从框外 4 px 环带采样中位色，用于盖掉旧文字（位图路线）。"""
+def sample_bg(src_image, bbox):
+    """采样框外 4px 环带：返回 {fill, std, uniform, mode}。亮度标准差 ≤10 → 均匀（平涂）；>10 → 非均匀（行向渐变填补 + SKILL 指引生图局部修复与视觉核对）。"""
     try:
         from PIL import Image  # type: ignore
         im = Image.open(src_image).convert("RGB")
@@ -265,18 +337,43 @@ def sample_fill(src_image, bbox):
         cols = []
         for xx in range(x0, x1):
             for yy in (y0, y1 - 1):
-                if 0 <= yy < H:
+                if 0 <= yy < H and 0 <= xx < W:
                     cols.append(px[xx, yy])
         for yy in range(y0, y1):
             for xx in (x0, x1 - 1):
-                if 0 <= xx < W:
+                if 0 <= xx < W and 0 <= yy < H:
                     cols.append(px[xx, yy])
         if not cols:
-            return (255, 255, 255)
-        cols.sort(key=lambda c: c[0] + c[1] + c[2])
-        return cols[len(cols) // 2]
+            return {"fill": (255, 255, 255), "std": 0.0, "uniform": True, "mode": "flat"}
+        def L(c):
+            return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+        def med(pts):
+            cs = [px[a0, b0] for (a0, b0) in pts if 0 <= a0 < W and 0 <= b0 < H]
+            if not cs:
+                return None
+            cs = sorted(cs, key=L)
+            return cs[len(cs) // 2]
+
+        xs = list(range(x0, x1, max(1, (x1 - x0) // 12)))
+        ys = list(range(y0, y1, max(1, (y1 - y0) // 8)))
+        top = med([(xx, y0) for xx in xs] + [(xx, min(H - 1, y0 + 1)) for xx in xs])
+        bot = med([(xx, y1 - 1) for xx in xs] + [(xx, max(0, y1 - 2)) for xx in xs])
+        lef = med([(x0, yy) for yy in ys] + [(min(W - 1, x0 + 1), yy) for yy in ys])
+        rig = med([(x1 - 1, yy) for yy in ys] + [(max(0, x1 - 2), yy) for yy in ys])
+        grad = 0.0
+        for p1, p2 in ((top, bot), (lef, rig)):
+            if p1 is not None and p2 is not None:
+                grad = max(grad, abs(L(p1) - L(p2)))
+        lum = [L(c) for c in cols]
+        mu = sum(lum) / len(lum)
+        std = (sum((v - mu) ** 2 for v in lum) / len(lum)) ** 0.5
+        srt = sorted(cols, key=L)
+        fill = srt[len(srt) // 2]
+        uniform = (std <= 10.0) and (grad <= 8.0)
+        return {"fill": fill, "std": round(std, 2), "grad": round(grad, 2), "uniform": bool(uniform), "mode": "flat" if uniform else "gradient"}
     except Exception:  # noqa: BLE001
-        return (255, 255, 255)
+        return {"fill": (255, 255, 255), "std": 0.0, "uniform": True, "mode": "flat"}
 
 
 def contract_value(key, info):
@@ -348,6 +445,15 @@ def report_md(case_id, info):
             p["id"], str(p["original"])[:40], p["actual_text"][:60], "是" if p["exact_match"] else "否",
             "是" if p["language_ok"] else "否", p["font_size"], p["n_lines"], "是" if p["fits"] else "否", "；".join(p["notes"])[:60]))
     L.append("")
+    L.append("- 逐字比较规则：%s；另记 `exact_match_compact`（去空白对照，仅用于诊断换行/空格差异）。" % (info["plan"][0].get("norm_rule") if info["plan"] else "NFC + 空白折叠 + 边界拼接"))
+    L.append("- 字体要求：中文字体 `%s`，英文字体 `%s`（写入 SVG `font-family`/`tspan`、edit_spec、生图提示词）。" % ((info.get("fonts") or ["", ""])[0], (info.get("fonts") or ["", ""])[1]))
+    if info.get("bg_checks"):
+        for pid, bg in info["bg_checks"].items():
+            L.append("- 标签 `%s` 背景环带：%s（亮度 std=%s）%s" % (pid, bg.get("mode"), bg.get("std"), "；非均匀 → 行向渐变填补 + 生图局部修复指引" if bg.get("mode") == "gradient" else ""))
+    ex = [p["id"] for p in info["plan"] if p.get("box_expanded")]
+    if ex:
+        L.append("- 框外扩：%s（明细见 label_plan.json 的 box_expanded / box_original）" % ", ".join(ex))
+    L.append("")
     L.append("## 输出文件")
     for k, v in info["artifacts"].items():
         if isinstance(v, str) and v:
@@ -399,12 +505,23 @@ def run(args):
         info["canvas"] = [canvas[0], canvas[1]]
         glossary = parse_glossary(case)
         fonts = case_fonts(case, args)
+        info["fonts"] = [fonts[0], fonts[1]]
         lang, labels = build_plan(case, indir, args, canvas, glossary, fonts, log, un)
         info["language"] = lang
         if not labels:
             status = "partial"
             un.append("未在 case.json 中解析到目标标签列表（labels/edits/replacements…）；请核对 case.json 结构与字段名")
-        plan = plan_labels(labels, lang, args, canvas, fonts, glossary, log, un)
+        src_svg_pre = None
+        if img and img.lower().endswith(".svg"):
+            try:
+                src_svg_pre = open(img, encoding="utf-8", errors="replace").read()
+            except Exception:  # noqa: BLE001
+                src_svg_pre = None
+        obstacles = [lb.get("bbox") for lb in labels if lb.get("bbox")]
+        if src_svg_pre:
+            for tb in K.svg_text_boxes(src_svg_pre):
+                obstacles.append(tb["bbox"])
+        plan = plan_labels(labels, lang, args, canvas, fonts, glossary, log, un, obstacles=obstacles)
         info["plan"] = plan
         # 写 plan
         p_plan = os.path.join(outdir, "label_plan.json")
@@ -449,7 +566,13 @@ def run(args):
                 info["artifacts"]["overlay_svg"] = p_ov
                 updated_image, route = p_ov, "raster_overlay_svg"
                 if not args.no_raster:
-                    fills = {p["id"]: sample_fill(img, p["bbox"]) for p in plan}
+                    fills = {p["id"]: sample_bg(img, p["bbox"]) for p in plan}
+                    info["bg_checks"] = {pid: {"mode": v.get("mode"), "std": v.get("std"), "uniform": v.get("uniform")} for pid, v in fills.items()}
+                    for p in plan:
+                        bg = fills.get(p["id"]) or {}
+                        if bg.get("mode") == "gradient":
+                            p["notes"].append("框外环带背景非均匀（亮度 std=%s）→ 行向渐变填补" % bg.get("std"))
+                            un.append("标签 %s 框外环带背景非均匀（亮度 std=%s）：Pillow 路线已改用行向渐变填补降低色斑；若合成后仍见色斑/擦坏图形，请按 SKILL 第 4 步用 Harness 改图/生图工具只修该框局部，并逐字符视觉核对（拼写/符号/上下标/位置/背景），错字或擦花就在预算内重试，最多 3 次；仍不行回退本地文字层" % (p["id"], bg.get("std")))
                     out_png = os.path.join(outdir, "updated.png")
                     ok, msg = K.pil_composite(img, placed, out_png, fills)
                     if ok:
@@ -470,10 +593,15 @@ def run(args):
         for p in plan:
             pl.append("- 位置框 x=%s y=%s w=%s h=%s：把「%s」改成「%s」（语言：%s；字号 %s，%s 行，左对齐/居中按原样式）。" % (
                 p["bbox"][0], p["bbox"][1], p["bbox"][2], p["bbox"][3], p["original"], p["actual_text"], p["language"], p["font_size"], p["n_lines"]))
-        pl += ["", "硬约束：", "1) 逐字符等于上面引号里的文字（含大小写、数字、%、°C、上下标、连字符），不要改写、不要翻译、不要省略限定语；",
+        pl += ["", "字体要求（来自 case）：中文字体 = %s；英文字体 = %s（写入 SVG font-family 与 Pillow 字体映射）。" % (fonts[0], fonts[1]),
+               "", "硬约束：", "1) 逐字符等于上面引号里的文字（含大小写、数字、%、°C、±、上下标如 ₂ / ⁻¹、希腊字母如 μ、连字符），不要改写、不要翻译、不要省略限定语；",
                "2) 只在给定位置框内重绘文字，框外区域与非目标图形的颜色/结构/指示关系保持不变；",
-               "3) 文字不得与图形或其他标签重叠；放不下时按给定字号阶梯缩小，不要删字；",
-               "4) 输出语言版本只做「%s」。若你（生图模型）无法保证逐字符准确，请保留原图并让本地文字层（overlay.svg / updated.svg）负责文字。" % lang]
+               "3) 文字不得与图形或其他标签重叠；放不下时优先 2–3 行合理折行并保持可读字号（不低于 label_plan 的 font_size），不要删字；",
+               "4) 输出语言版本只做「%s」。若你（生图模型）无法保证逐字符准确，请保留原图并让本地文字层（overlay.svg / updated.svg）负责文字。" % lang,
+               "", "## 生图/改图工具使用纪律（强制，Harness 有图像编辑工具时照做）",
+               "1) 生成后必须**逐标签视觉核对**：拼写、大小写、数字/单位/上下标（₂、⁻¹、±、°C、μ）、语言版本、位置与行数；同时检查目标框外背景/图形线条是否被擦花（背景非均匀处特别容易出色斑）。",
+               "2) 发现错字、符号丢失、字号失衡、越界/遮挡或背景被擦坏：在剩余预算内重试，**最多 3 次**；每次只修目标框、其余像素保持原样。",
+               "3) 3 次后仍不能保证逐字正确：**回退到本地文字层**（updated.svg / overlay.svg / updated.png），保留原图背景与图形，并在 result.json.uncertainty 写明「生图模型文字不可靠，已回退本地文字层」；不得把错字结果当成功交付。"]
         p_prompt = os.path.join(outdir, "prompt_for_image_model.md")
         open(p_prompt, "w", encoding="utf-8").write("\n".join(pl) + "\n")
         info["artifacts"]["prompt"] = p_prompt
@@ -481,10 +609,16 @@ def run(args):
         # 标签核对结果
         items = []
         for p in plan:
-            items.append({"label_id": p["id"], "position_bbox": p["bbox"], "original_text": p["original"],
+            items.append({"label_id": p["id"], "position_bbox": p["bbox"], "box_original": p.get("box_original"),
+                          "box_expanded": p.get("box_expanded"), "original_text": p["original"],
                           "required_text": p["required_text"], "actual_rendered_text": p["actual_text"],
-                          "exact_match": bool(p["exact_match"]), "language_required": lang, "language_ok": bool(p["language_ok"]),
-                          "font": [l.get("font") for l in p["lines"]][:1] or [fonts[0]], "font_size": p["font_size"], "n_lines": p["n_lines"],
+                          "exact_match": bool(p["exact_match"]), "exact_match_compact": bool(p.get("exact_match_compact")),
+                          "norm_rule": p.get("norm_rule"), "language_required": lang, "language_ok": bool(p["language_ok"]),
+                          "font": sorted({l.get("font") for l in p["lines"] if l.get("font")}) or [fonts[0]],
+                          "font_required": {"zh": fonts[0], "en": fonts[1]},
+                          "font_size": p["font_size"], "font_size_ratio": p.get("font_size_ratio"),
+                          "min_readable_size": p.get("min_readable_size"), "n_lines": p["n_lines"],
+                          "background": (info.get("bg_checks") or {}).get(p["id"]),
                           "fits_in_box": bool(p["fits"]), "inside_canvas": bool(p.get("inside_canvas", True)),
                           "overlaps": [n for n in p["notes"] if "重叠" in n], "notes": p["notes"]})
         n_ok = sum(1 for x in items if x["exact_match"])
@@ -505,9 +639,16 @@ def run(args):
         # edit_spec（给生图/编辑工具的最小规格）
         p_spec = os.path.join(outdir, "edit_spec.json")
         json.dump({"case_id": case_id, "language": lang, "source_image": img, "canvas": info["canvas"],
-                   "edits": [{"id": p["id"], "bbox": p["bbox"], "old_text": p["original"], "new_text": p["actual_text"],
-                              "lines": p["lines"], "font_size": p["font_size"], "font_zh": fonts[0], "font_en": fonts[1]} for p in plan],
-                   "hard_constraints": ["只改目标文字", "不翻译/不删限定语", "语言版本严格=%s" % lang, "非目标图形不变"]},
+                   "font_requirements": {"zh": fonts[0], "en": fonts[1]},
+                   "font_source": "case.json 字体字段（fonts/font_requirements/font/font_family/font_name/字体…）或默认",
+                   "edits": [{"id": p["id"], "bbox": p["bbox"], "box_original": p.get("box_original"), "box_expanded": p.get("box_expanded"),
+                              "old_text": p["original"], "new_text": p["actual_text"],
+                              "lines": p["lines"], "font_size": p["font_size"], "font_size_ratio": p.get("font_size_ratio"),
+                              "fonts": sorted({l.get("font") for l in p["lines"] if l.get("font")}),
+                              "font_zh": fonts[0], "font_en": fonts[1],
+                              "background": (info.get("bg_checks") or {}).get(p["id"])} for p in plan],
+                   "hard_constraints": ["只改目标文字", "不翻译/不删限定语", "语言版本严格=%s" % lang, "非目标图形不变",
+                                        "字体按 font_requirements（zh=%s / en=%s）" % (fonts[0], fonts[1])]},
                   open(p_spec, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         info["artifacts"]["edit_spec"] = p_spec
 

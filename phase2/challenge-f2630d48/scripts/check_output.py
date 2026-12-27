@@ -60,8 +60,12 @@ def main():
             want = str(req.get("zh") or "")
         elif chk.get("language_required") == "en":
             want = str(req.get("en") or "")
-        if want.replace(" ", "") != act.replace(" ", ""):
-            fail("标签 %s 文字不一致：核对文本=%r vs 要求=%r" % (lid, act, want))
+        # 逐字比较：与 run_g04 同一规范化（NFC + 空白折叠 + CJK 边界拼接已体现在 actual_rendered_text），不删真实空格
+        if K.normalize_text(want) != K.normalize_text(act):
+            if K.compact_text(want) == K.compact_text(act):
+                fail("标签 %s 与要求文字只差空格（exact_match 应为 false）：实际=%r vs 要求=%r" % (lid, act, want))
+            else:
+                fail("标签 %s 文字不一致：核对文本=%r vs 要求=%r" % (lid, act, want))
         if not it.get("exact_match"):
             fail("标签 %s exact_match=false" % lid)
         if not it.get("language_ok"):
@@ -96,7 +100,8 @@ def main():
                 texts = " ".join(K.svg_text_items(svg))
                 for p in plan.get("labels") or []:
                     for l in p.get("lines") or []:
-                        if l["text"].strip() and l["text"].strip() not in texts and l["text"].strip() not in svg:
+                        lt = l["text"].strip()
+                        if lt and lt not in texts and lt not in svg and K._esc(lt) not in svg:
                             fail("updated SVG 里找不到标签 %s 的文字行 %r" % (p["id"], l["text"]))
         else:
             if os.path.getsize(img) < 200:
@@ -115,11 +120,14 @@ def main():
                 if p.get("original"):
                     olds.add(str(p["original"]).strip())
         t0 = K.svg_text_items(s0)
-        t1 = set(K.svg_text_items(s1))
+        t1c = {K.compact_text(x) for x in K.svg_text_items(s1)}
+        s1c = K.compact_text(s1)
+        olds_c = {K.compact_text(x) for x in olds}
         for t in t0:
-            if t in olds:
+            tc = K.compact_text(t)
+            if not tc or tc in olds_c:
                 continue
-            if t and t not in t1 and t not in s1:
+            if tc not in t1c and tc not in s1c:
                 fail("源 SVG 的非目标文字被改动或丢失：%r" % t[:50])
 
     # 报告

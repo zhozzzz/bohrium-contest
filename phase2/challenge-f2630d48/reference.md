@@ -86,3 +86,18 @@ python3 "$SKILL_DIR/scripts/check_output.py" --out /app/output --input /input
 ## 8. 依赖
 
 Python ≥3.7 标准库（json, os, re, sys, unicodedata, argparse, shutil, math）；位图合成可选 Pillow（`PIL.Image` / `ImageDraw` / `ImageFont`）。不依赖 matplotlib、不依赖网络。
+
+
+## v2 精修补充（与 `scripts/layout_kit.py` / `scripts/run_g04.py` 同步）
+
+- **可读字号下限**：`fit_block(...)` 的下限为 `min(base, max(11.0, 0.75×base))`；每档字号先按 `(中文 2 行, 英文 3 行)` 折行，再按 `(中文 3 行, 英文 4 行)`；到下限仍放不下 → 返回 `fits=False`（字号停在下限，不再缩到 7 pt），`hard_min=7.0` 仅记录。
+- **安全外扩框**：`expand_bbox(bbox, need_w, need_h, canvas, obstacles)` 在画布内、避让障碍框（其它标签 bbox 与 SVG 源 `svg_text_boxes()` 估计的文字框；`overlap > 2%` 视为碰撞）前提下对称外扩；明细写入 `label_plan.json` 的 `box_expanded{from,to,why}` 与 `box_original`。
+- **单位/符号/指数**：`_UNIT_BASE` + `_EXP` 组成 `_UNIT_RE`，`s⁻¹`、`L⁻¹`、`m²`、`10⁻³` 都认作单位/数值的一部分；`tokenize` 的数值 token 允许指数后缀，`10⁻³ s⁻¹`、`50 mg L⁻¹` 各为单个 token 不拆行。
+- **语言判定**：`latin_prose_words()` 先去掉单位/符号/化学式（`°C`、`MPa`、`CO₂`、`OD`、`SD`…）再找 ≥2 字母的拉丁词；`zh_text_ok` / `en_text_ok` / `_lang_neutral` 允许 `±0.05`、`10⁻³ s⁻¹`、`37 °C` 这类语言中性标签；`split_bilingual` 只在拉丁侧是整句英文时才按 `|()`/空格边界拆，`抗压强度 (MPa)` 不会被拆成“中文 + 英文单位”。
+- **逐字比较**：`normalize_text()`（NFC、NBSP/窄空格/全角空格→空格、空白折叠、去首尾；不删空格）+ `join_rendered()`（CJK–CJK、左括号/左引号后、右括号/标点前不补空格，其余补 1 空格）；`exact_match` 用规范化后严格相等，`exact_match_compact` 另记去空白对照；`check_output.py` 同规则，报「只差空格」时 `exact_match` 为 false。
+- **换行禁则**：`wrap_lines()` 把行尾左括号/左引号移到下一行行首，把行首右括号/句末标点移回上一行行尾。
+- **SVG 替换**：`svg_replace_text()` 用 `(<text …>)(.*?)(</text>)` 匹配整元素，纯文字比较支持去标签紧邻拼接与空格合并两种写法（`<tspan>` 源可匹配）；单行写纯文本，多行写 `<tspan x dy>`，同步 `font-size` 与 `font-family`（多字体时每行 tspan 各带）；`svg_text_items()` 返回全部 `<text>` 的纯文字（含 tspan），`check_output.py` 用去空白对照核非目标文字。
+- **字体**：`case_fonts()` 读 `_FONT_KEYS`（fonts/font_requirements/font/font_family/font_name/font_type/typeface/typography/fonts_required/字体/字体要求/字体族），值支持字符串、`{zh,en}`、`{family:…}`、列表；`find_font_file()` 按族名映射（Noto Sans CJK / 微软雅黑 / SimHei / 宋体 / 楷体 / 仿宋 / 苹方 / 文泉驿 / Arial / Helvetica / Times / Calibri / Segoe / DejaVu）。
+- **背景与擦除**：`sample_bg()` 采框外 4 px 环带 → `{fill, std, grad, uniform, mode}`；`uniform = std ≤ 10 且 grad ≤ 8`；`pil_composite()` 对 `mode="gradient"` 调 `_gradient_fill()` 逐行按左右环带中位色插值；`label_check.items[].background` 与 `edit_spec.edits[].background` 记录。
+- **生图纪律**：`prompt_for_image_model.md` 写入字体要求与「生图后逐标签视觉核对 + 最多 3 次重试 + 仍不行回退本地文字层」条款。
+- **压测**（样本在任务目录 `diag/stress_tests/`，不入包）：短→长标签（`T→Temperature (°C)`，框 80×22 → 11.1 pt / 0.92×base、安全外扩、与邻框重叠 0%）；`10⁻³ s⁻¹ / CO₂ / μM / ±0.05 / 37 °C` 逐字一致（含 `<tspan>` 源）；`zh / en / bilingual` 各自只产要求版本；渐变背景 PNG → `mode=gradient` + 行向填补；密集 SVG → 非目标 `<text>` 逐字节不变、`font-family="SimHei"` 写入、外扩不与邻近文字重叠；篡改空格被 `check_output.py` 报「只差空格」；旧 5 例回归全过。

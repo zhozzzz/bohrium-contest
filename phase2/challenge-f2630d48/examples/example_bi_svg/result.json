@@ -62,6 +62,13 @@
      240.0,
      46.0
     ],
+    "box_original": [
+     30.0,
+     20.0,
+     240.0,
+     46.0
+    ],
+    "box_expanded": null,
     "original_text": "抗压强度 (MPa)",
     "required_text": {
      "zh": "抗压强度 (MPa)",
@@ -69,13 +76,23 @@
     },
     "actual_rendered_text": "抗压强度 (MPa) Compressive strength (MPa)",
     "exact_match": true,
+    "exact_match_compact": true,
+    "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
     "language_required": "bilingual",
     "language_ok": true,
     "font": [
+     "Arial",
      "Noto Sans CJK SC"
     ],
+    "font_required": {
+     "zh": "Noto Sans CJK SC",
+     "en": "Arial"
+    },
     "font_size": 13.0,
+    "font_size_ratio": 1.0,
+    "min_readable_size": 11.0,
     "n_lines": 2,
+    "background": null,
     "fits_in_box": true,
     "inside_canvas": true,
     "overlaps": [],
@@ -89,6 +106,13 @@
      180.0,
      44.0
     ],
+    "box_original": [
+     230.0,
+     316.0,
+     180.0,
+     44.0
+    ],
+    "box_expanded": null,
     "original_text": "水灰比",
     "required_text": {
      "zh": "水灰比",
@@ -96,13 +120,23 @@
     },
     "actual_rendered_text": "水灰比 Water–binder ratio",
     "exact_match": true,
+    "exact_match_compact": true,
+    "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
     "language_required": "bilingual",
     "language_ok": true,
     "font": [
+     "Arial",
      "Noto Sans CJK SC"
     ],
+    "font_required": {
+     "zh": "Noto Sans CJK SC",
+     "en": "Arial"
+    },
     "font_size": 16.0,
+    "font_size_ratio": 1.0,
+    "min_readable_size": 12.0,
     "n_lines": 2,
+    "background": null,
     "fits_in_box": true,
     "inside_canvas": true,
     "overlaps": [],
@@ -116,6 +150,13 @@
      140.0,
      44.0
     ],
+    "box_original": [
+     400.0,
+     316.0,
+     140.0,
+     44.0
+    ],
+    "box_expanded": null,
     "original_text": "龄期",
     "required_text": {
      "zh": "龄期",
@@ -123,13 +164,23 @@
     },
     "actual_rendered_text": "龄期 Curing age",
     "exact_match": true,
+    "exact_match_compact": true,
+    "norm_rule": "NFC + 空白折叠 + 边界拼接（CJK–CJK、左括号后、右括号/标点前不加空格，其余加 1 空格；不删空格）",
     "language_required": "bilingual",
     "language_ok": true,
     "font": [
+     "Arial",
      "Noto Sans CJK SC"
     ],
+    "font_required": {
+     "zh": "Noto Sans CJK SC",
+     "en": "Arial"
+    },
     "font_size": 16.0,
+    "font_size_ratio": 1.0,
+    "min_readable_size": 12.0,
     "n_lines": 2,
+    "background": null,
     "fits_in_box": true,
     "inside_canvas": true,
     "overlaps": [],
