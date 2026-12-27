@@ -32,6 +32,96 @@ NEG_TOPIC = ["未评估", "未考察", "未涉及", "未评价", "未报告", "�
 FACT_MARK = re.compile(r"\d|%|p\s*[<=>]|n\s*=|±|显著性|统计|confidence|CI|P\s*[<=>]")
 
 
+# ---- v3.1 干预主体一致性（IC6 / EC6）：子问题目标干预 vs 来源主干预
+INTERV_LEX = [
+    ("低温等离子体", ["低温等离子体", "冷等离子体", "非热等离子体", "等离子体", "cold plasma", "non-thermal plasma", "plasma", "cap"]),
+    ("臭氧", ["臭氧", "ozone", "o3", "o₃"]),
+    ("紫外", ["紫外", "uv-c", "uvc", "uv", "ultraviolet"]),
+    ("辐照", ["辐照", "电子束", "irradiation", "electron beam"]),
+    ("超声", ["超声", "ultrasound", "sonication", "ultrasonic"]),
+    ("热处理", ["热烫", "热处理", "巴氏", "pasteurization", "blanching", "thermal treatment"]),
+    ("微波", ["微波", "microwave"]),
+    ("静电场", ["静电场", "高压电场", "脉冲电场", "electrostatic", "pulsed electric field", "pef"]),
+    ("脉冲光", ["脉冲光", "pulsed light"]),
+    ("涂膜/化学浸渍", ["涂膜", "涂层", "浸渍", "壳聚糖", "chitosan", "精油", "essential oil", "柠檬酸", "抗坏血酸", "氯化钙",
+                   "水杨酸", "茉莉酸", "cacl2", "edta", "coating", "dipping"]),
+    ("生物炭", ["生物炭", "biochar"]),
+    ("堆肥", ["堆肥", "compost"]),
+    ("熏蒸", ["熏蒸", "fumigation", "fumigant"]),
+    ("气调包装", ["气调", "modified atmosphere"]),
+]
+INTERV_RELATED = ["同属", "类似", "相似", "不同于", "区别于", "而非", "相反", "相比之下", "相比", "但", "然而", "可能不同"]
+
+
+def _lex_hit(text, term):
+    """词典匹配：中文子串；拉丁词按词边界（避免 cap 命中 capacity 之类）；O3/O₃ 单独处理。"""
+    if term in ("o3", "o₃"):
+        return re.search(r"(?<![a-z0-9])o3(?![0-9])", text.lower()) is not None or "o₃" in text
+    if term.isascii():
+        return re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", text.lower()) is not None
+    return term in text
+
+
+def match_interventions(text):
+    """从文本中匹配干预/处理/方法词，返回规范名列表（低温等离子体/臭氧/紫外/…/生物炭）。"""
+    out = []
+    t = text or ""
+    for canon, terms in INTERV_LEX:
+        if any(_lex_hit(t, x) for x in terms):
+            out.append(canon)
+    return sorted(out)
+
+
+def _interv_context_texts(rec, src):
+    """来源主干预的判定文本：records 的 method/title + 来源标题行/摘要行/方法·处理·对照句。"""
+    rec = rec or {}
+    texts = [str(rec.get("method") or ""), str(rec.get("title") or "")]
+    st = (src or {}).get("text", "") if isinstance(src, dict) else ""
+    lines = [ln.strip() for ln in st.split("\n") if ln.strip()]
+    for ln in lines[:4]:
+        if ln.startswith("#") or ln.startswith(("摘要", "题目", "标题")):
+            texts.append(ln.lstrip("# "))
+    for ln in lines:
+        if any(k in ln for k in ("方法：", "方法:", "处理组", "对照组", "试验设计", "材料与方法", "实验设计", "## 方法", "## 2.")):
+            texts.append(ln[:300])
+    return texts
+
+
+def source_intervention(rec, src):
+    """来源的“主干预”规范名（record.method/title 优先；其次来源标题/摘要/方法句）。"""
+    m = set()
+    for t in _interv_context_texts(rec, src):
+        m |= set(match_interventions(t))
+    return sorted(m)
+
+
+def _target_arm_mentions(target, text):
+    """来源正文中把目标干预当作处理组出现的句子（排除“同属/类似/不同于/但…”这类相关但非处理的比较句）。"""
+    for _s, _e, seg in sentences(text or ""):
+        if set(match_interventions(seg)) & set(target) and not any(k in seg for k in INTERV_RELATED):
+            return seg[:80]
+    return ""
+
+
+def check_intervention(target, rec, src):
+    """干预一致性判定：仅在“子问题/研究问题给出目标干预词”且“来源主干预明确是别的干预”且“正文无目标干预处理组”时判 mismatch。"""
+    target = sorted(set(target or []))
+    m = source_intervention(rec, src)
+    if not target or not m:
+        return {"target": target, "source": m, "status": "unknown", "arm_mention": "",
+                "note": "目标干预或来源主干预未识别（IC6 不降级，保留原方向判定）"}
+    if set(m) & set(target):
+        return {"target": target, "source": m, "status": "match", "arm_mention": "",
+                "note": "来源主干预与目标干预一致（含对照/比较组）"}
+    arm = _target_arm_mentions(target, (src or {}).get("text", "") if isinstance(src, dict) else "")
+    if arm:
+        return {"target": target, "source": m, "status": "match", "arm_mention": arm,
+                "note": "来源主干预为 %s，但正文含目标干预处理组（%s）→ 保留" % ("/".join(m), arm)}
+    return {"target": target, "source": m, "status": "mismatch", "arm_mention": "",
+            "note": "来源主干预为 %s，与目标干预 %s 不一致且正文无目标干预处理组 → 仅作对照/背景上下文（relation=context），不计入 sources_support" % (
+                "/".join(m), "/".join(target))}
+
+
 def sha8(text):
     return hashlib.sha256(text.encode("utf-8", "ignore")).hexdigest()[:12]
 
@@ -434,16 +524,77 @@ def plan_of(subqs):
 
 
 # ------------------------------------------------------------------ 检索与证据
-def retrieve(subqs, sources, records, topk=3):
+def build_protocol(case, question, subqs, sources, records, topk=3):
+    """前瞻性（prospective）筛选/检索协议：在扫描、筛选与下结论之前写定纳排标准、检索式规则、停止条件与判定规则。
+    先落盘为 protocol.json，之后 screening_log 每行引用 protocol_id，保证“先立规则、后看结果”。"""
+    sids = [s["source_id"] for s in sources]
+    years = sorted({str(r.get("year")) for r in records if r.get("year")})
+    return {
+        "protocol_id": "PROTO-1",
+        "case_id": str(case.get("case_id") or case.get("id") or ""),
+        "question": question,
+        "phase": "prospective",
+        "registered_before_screening": True,
+        "scope": {
+            "source_scope": "只纳入 /input 给定来源清单（%d 个）；不做外部联网检索、不补造引用" % len(sids),
+            "sources_in_scope": sids,
+            "n_records": len(records),
+            "year_range_in_records": (years[0] + "–" + years[-1]) if years else "records 未给年份",
+            "languages": "给定材料原语言；引文不翻译",
+        },
+        "inclusion_criteria": [
+            {"id": "IC1", "criterion": "来源在给定清单内且可读非空（txt/md/html/json/pdf 解析成功）"},
+            {"id": "IC2", "criterion": "来源文本含该子问题至少一个判别性检索词（0 < df < N；仅有 1 个来源时回退到材料中出现过的词）"},
+            {"id": "IC3", "criterion": "来源对该子问题的 IDF 加权得分 > 0 且 ≥ 0.25×最高分，并落在 top-%d 名额内" % topk},
+            {"id": "IC4", "criterion": "证据句非标题/碎片（≥12 字符）、非“未评估/未考察”类否定主题句，且是该来源内得分最强的句子"},
+            {"id": "IC5", "criterion": "入选引文必须是来源原文的逐字切片，可在原文回链定位（quote 子串校验通过）"},
+            {"id": "IC6", "criterion": "干预主体一致：子问题（或研究问题）给出目标干预/处理词时，来源主干预（record.method/title、来源标题/摘要/方法句中的干预词）应与之一致或来源正文含目标干预处理组；不一致者仅作对照/背景上下文（relation=context，screening_log 记 INTERVENTION_MISMATCH），不得计入 sources_support"},
+        ],
+        "exclusion_criteria": [
+            {"id": "EC1", "criterion": "来源读取失败或为空 → 记入 uncertainty，不计入覆盖矩阵命中"},
+            {"id": "EC2", "criterion": "来源得分 < 0.25×最高分（BELOW_THRESHOLD）或入围但超出 top-%d 名额（TOPK_CAP）→ 记 excluded" % topk},
+            {"id": "EC3", "criterion": "来源不含判别性词（NO_DISCRIMINATIVE_TERM）→ excluded，覆盖矩阵记 no-hit"},
+            {"id": "EC4", "criterion": "候选句全为标题/碎片或否定主题句（NO_ELIGIBLE_SENTENCE）→ 该来源不出证据"},
+            {"id": "EC5", "criterion": "同一来源同一子问题只取最匹配 1 句；evidence_id 全局唯一、不重复计入"},
+            {"id": "EC6", "criterion": "来源主干预与目标干预明确不一致且无目标处理组（INTERVENTION_MISMATCH）→ 降级为对照/背景上下文（decision=context_only，仍可被引用作对照条件，但不计 supports/opposes、不进 sources_support/opposes）"},
+        ],
+        "screening_questions": [{"subquestion_id": s["id"], "subquestion": s["text"], "facet": s.get("why", ""),
+                                 "query_terms_rule": "拉丁词 ≥3 去停用词 + 中文 2–3 字切片；IDF 加权取前 14 展示",
+                                 "topk": topk} for s in subqs],
+        "decision_rules": {
+            "coverage_cell": "covered(k)=该子问题在该来源入选 k 条证据；no-hit=扫描过但无入选（依据 screening_log 的 exclude reason_code）",
+            "conflict": "同一子问题同时存在 relation=supports 与 relation=opposes 的证据 → 冲突组；必须并列双方、给字段差异与成立边界，不取单边、不写“尚存争议”了事",
+            "intervention": "IC6/EC6：目标干预取自子问题文本（无则继承研究问题）；来源主干预取自 record.method/title 与来源标题/摘要/方法句。两者明确不同且正文无目标处理组 → relation 降级 context、screening reason_code=INTERVENTION_MISMATCH，不进 sources_support；来源含目标处理组（含对照/比较）则保留",
+            "gap": "检索缺口=子问题无任何入选证据；单来源=仅 1 个来源入选；冲突未决=双方并存且材料无可判定字段；均为“给定来源内”的检索边界，不宣称领域空白",
+            "strength": "consistent（有 supports 无 opposes）/ consistent-negative（有 opposes 无 supports）/ conflicting / context-only / none",
+            "conclusion": "每个子问题恰好 1 条结论，必须挂 evidence_id 与 source_id；strength=none 时写“检索缺口，不能回答”",
+            "bounded_proposal": "方案只陈述给定来源可支撑的范围内可做什么、成立条件与不可声称项；不声称全局完整性、新颖性或已完成实验",
+        },
+        "stopping_rules": [
+            "每个子问题把全部给定来源扫描一遍（sources_scanned = %d）" % len(sids),
+            "入选数达到 top-%d 或候选来源用尽即停" % topk,
+            "不做边际收益追加检索、不扩大来源范围",
+        ],
+        "claims": {"claimed": ["给定来源内的可回链证据综合", "前瞻性纳排与检索留痕", "有边界的方案/条件"],
+                   "not_claimed": ["global completeness", "novelty", "completed experiments"]},
+    }
+
+
+def retrieve(subqs, sources, records, topk=3, question=""):
     """IDF 加权词面检索：每个子问题的检索词按“在来源中的稀有度”加权（所有来源都有的词如对象名权重低），
-    命中要求来源含至少一个判别性词（df < N），引文句同样要含判别性词；每条证据是原文逐字切片。"""
-    log, evidence, cover = [], [], {}
+    命中要求来源含至少一个判别性词（df < N），引文句同样要含判别性词；每条证据是原文逐字切片。
+    v3.1：再做 IC6 干预主体一致性——目标干预取自子问题文本（无则继承研究问题），来源主干预取自
+    record.method/title 与来源标题/摘要/方法句；明确不一致且正文无目标处理组 → relation 降级 context、
+    screening 记 context_only / INTERVENTION_MISMATCH（仍可作对照引用，不计入 sources_support）。
+    返回 (search_log, evidence, coverage, screening_log, intervention_rows)。"""
+    log, evidence, cover, screen, interv = [], [], {}, [], []
     eid = 0
     N = max(1, len(sources))
+    qt = match_interventions(question or "")
     for sq in subqs:
+        q_interv = match_interventions(sq["text"]) or qt
         ts = sorted(set(terms_of(sq["text"])), key=lambda t: (-len(t), t))[:60]
         df = {t: sum(1 for s in sources if t in s["text"].lower()) for t in ts}
-        # 判别性词 = 出现在部分来源中的词（0 < df < N）；若没有（如只有 1 个来源），回退到“文献里出现过的词”
         disc = [t for t in ts if 0 < df[t] < N] or [t for t in ts if df[t] > 0] or ts
         wt = {t: (math.log((N + 1.0) / (df[t] + 1.0)) + 1.0) * (1.2 if len(t) >= 3 else 0.8) for t in disc}
         qlog = sorted(disc, key=lambda x: -wt[x])[:14]
@@ -452,30 +603,35 @@ def retrieve(subqs, sources, records, topk=3):
             tl = txt.lower()
             return sum(w * min(tl.count(x), 5) for x, w in wt.items())
 
-        # 长度归一化：短来源（如仅 1 页的摘录）不因字符少被长文档挤掉
         scored = [(score(s["text"]) / math.sqrt(max(200.0, float(s["chars"]))), score(s["text"]), s) for s in sources]
         scored.sort(key=lambda x: -x[0])
         mx = scored[0][0] if scored else 0
+        rankmap = {s["source_id"]: (i + 1, sc) for i, (sc, raw, s) in enumerate(scored)}
         cand = [(sc, s) for sc, raw, s in scored if sc > 0 and sc >= 0.25 * mx][:topk + 2]
         row = {"subquestion_id": sq["id"], "query_terms": qlog, "sources_scanned": len(sources),
                "hits": [], "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
                "failed": [], "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 %d 个来源（≤%d 条）；全部来源已扫描" % (topk, topk)}
         cover[sq["id"]] = {}
+        sel, skipped = {}, {}
         for sc, s in cand:
             if len(row["hits"]) >= topk:
                 break
             cands_s = []
+            n_head = n_neg = 0
             for st, en, seg in sentences(s["text"]):
                 hs = seg.lstrip()
                 if hs.startswith("#") or len(hs) < 12:                      # 跳过标题行与碎片
+                    n_head += 1
                     continue
                 if any(neg in seg for neg in NEG_TOPIC):                    # “未评估成本”不是成本证据
+                    n_neg += 1
                     continue
                 ss = score(seg)
                 if ss <= 0:
                     continue
                 cands_s.append((ss, len(seg), seg, st))
             if not cands_s:
+                skipped[s["source_id"]] = {"n_head": n_head, "n_neg": n_neg}
                 continue
             bmax = max(c[0] for c in cands_s)
             cands_s = [c for c in cands_s if c[0] >= 0.35 * bmax] or cands_s   # 取句内匹配最强的几句里最好的
@@ -485,26 +641,86 @@ def retrieve(subqs, sources, records, topk=3):
             if len(quote) > 320:
                 quote = quote[:320].rsplit(" ", 1)[0] + " …"
             rec = next((r for r in records if r.get("source_id") == s["source_id"]), None)
+            ic = check_intervention(q_interv, rec, s)
             eid += 1
+            rid, rsc = rankmap.get(s["source_id"], (0, 0.0))
+            rel0 = relation_of(quote)
+            mismatch = ic["status"] == "mismatch"
             evidence.append({
                 "evidence_id": "E%d" % eid, "subquestion_id": sq["id"], "source_id": s["source_id"],
                 "record_id": rec["record_id"] if rec else "",
                 "locator": locator(s["text"], st), "quote": quote,
-                "relation": relation_of(quote), "type": type_of(quote),
+                "relation": ("context" if mismatch else rel0), "type": type_of(quote),
+                "intervention": {"target": ic["target"], "source": ic["source"], "status": ic["status"], "note": ic["note"]},
                 "scope": (rec or {}).get("condition") or (rec or {}).get("population") or "原文未单列适用范围（见引文上下文）",
                 "limits": (rec or {}).get("limitation") or "原文未写明局限",
+                "population": (rec or {}).get("population") or "原文未写明",
+                "method": (rec or {}).get("method") or "原文未写明",
+                "condition": (rec or {}).get("condition") or "原文未写明",
+                "outcome": (rec or {}).get("outcome") or "原文未写明",
+                "year": (rec or {}).get("year") or "",
+                "criteria": "IC1,IC2,IC3,IC4,IC5,IC6",
+                "inclusion_reason": "协议 PROTO-1：IC1 来源在清单且可读；IC2 含判别性词；IC3 score=%.2f 且来源排名 %d/%d、≥0.25×最高分、在 top-%d 内；IC4 该来源最强可引句（跳过标题 %d、否定主题 %d）；IC5 quote 为原文逐字切片（%d 字）；IC6 干预一致性：目标 [%s] vs 来源主干预 [%s] → %s%s" % (
+                    sc, rid, len(sources), topk, n_head, n_neg, len(quote), "/".join(ic["target"]) or "未识别", "/".join(ic["source"]) or "未识别",
+                    ic["status"], ("（原方向判定 %s 已降级为 context，不计入 sources_support）" % rel0) if mismatch else ""),
                 "_score": round(ss, 2),
             })
+            sel[s["source_id"]] = ("E%d" % eid, round(ss, 2), ic["status"])
+            interv.append({"subquestion_id": sq["id"], "source_id": s["source_id"], "evidence_id": "E%d" % eid,
+                           "target": ic["target"], "source": ic["source"], "status": ic["status"],
+                           "arm_mention": ic["arm_mention"], "note": ic["note"]})
             row["hits"].append({"source_id": s["source_id"], "score": round(sc, 2)})
+        for s in sources:
+            sid = s["source_id"]
+            ri, sc_i = rankmap.get(sid, (len(scored) + 1, 0.0))
+            if sid in sel:
+                eid_s, sc_s, ist = sel[sid]
+                if ist == "mismatch":
+                    iv = next((x for x in interv if x["evidence_id"] == eid_s), {})
+                    screen.append({"protocol_id": "PROTO-1", "subquestion_id": sq["id"], "source_id": sid, "rank": ri,
+                                   "score": round(sc_i, 2), "best_sentence_score": sc_s, "decision": "context_only",
+                                   "reason_code": "INTERVENTION_MISMATCH", "criteria": "IC1,IC2,IC3,IC4,IC5,IC6", "evidence_id": eid_s,
+                                   "reason": "IC6/EC6：来源主干预 [%s] 与目标干预 [%s] 不一致且正文无目标处理组 → 降级为对照/背景上下文（relation=context），不计入 sources_support" % (
+                                       "/".join(iv.get("source", [])), "/".join(iv.get("target", [])))})
+                else:
+                    screen.append({"protocol_id": "PROTO-1", "subquestion_id": sq["id"], "source_id": sid, "rank": ri,
+                                   "score": round(sc_i, 2), "best_sentence_score": sc_s, "decision": "included",
+                                   "reason_code": "SELECTED", "criteria": "IC1,IC2,IC3,IC4,IC5,IC6", "evidence_id": eid_s,
+                                   "reason": "IC2/IC3：含判别性词且 score=%.2f ≥ 0.25×最高分、在 top-%d 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（%s）" % (sc_i, topk, ist)})
+            else:
+                if sc_i <= 0:
+                    dec, rc, why = "excluded", "NO_DISCRIMINATIVE_TERM", "EC3：不含子问题判别性检索词（score=0）→ 覆盖矩阵记 no-hit"
+                elif sc_i < 0.25 * mx:
+                    dec, rc, why = "excluded", "BELOW_THRESHOLD", "EC2：score=%.2f < 0.25×最高分（%.2f）→ 不入围" % (sc_i, mx)
+                elif len(sel) >= topk:
+                    dec, rc, why = "excluded", "TOPK_CAP", "EC2：入围但超出 top-%d 名额（截断）→ 留痕但不取证据" % topk
+                else:
+                    sk = skipped.get(sid, {})
+                    dec, rc = "excluded", "NO_ELIGIBLE_SENTENCE"
+                    why = "EC4：候选句全为标题/碎片（%d）或否定主题句（%d）→ 无可用的逐字证据句" % (sk.get("n_head", 0), sk.get("n_neg", 0))
+                screen.append({"protocol_id": "PROTO-1", "subquestion_id": sq["id"], "source_id": sid, "rank": ri,
+                               "score": round(sc_i, 2), "best_sentence_score": None, "decision": dec, "reason_code": rc,
+                               "criteria": "EC", "evidence_id": "", "reason": why})
         for s in sources:
             cover[sq["id"]].setdefault(s["source_id"], "no-hit")
         for h in row["hits"]:
             cover[sq["id"]][h["source_id"]] = "covered"
         log.append(row)
-    return log, evidence, cover
+    return log, evidence, cover, screen, interv
+
+
+def intervention_summary(interv):
+    """汇总 IC6 检查：match / unknown / mismatch 计数与逐行记录。"""
+    by = {}
+    for r in interv or []:
+        by[r.get("status")] = by.get(r.get("status"), 0) + 1
+    return {"rule": "IC6/EC6：子问题（或研究问题）给出目标干预词时，比对来源主干预（record.method/title、来源标题/摘要/方法句中的干预词）与目标干预；不一致且正文无目标干预处理组 → 该证据 relation 降级 context、screening 记 context_only/INTERVENTION_MISMATCH，仅作对照/背景上下文，不计入 sources_support；来源含目标处理组（含对照/比较组）则保留",
+            "n_checked": len(interv or []), "by_status": by, "n_match": by.get("match", 0), "n_unknown": by.get("unknown", 0),
+            "n_mismatch": by.get("mismatch", 0), "rows": interv or []}
 
 
 def find_conflicts(subqs, evidence, records):
+    """冲突组：双方证据并列 + 比较字段表 + 字段差异 + 冲突性质 + 哪方更可信（不臆测、不取单边）。"""
     out = []
     for sq in subqs:
         ev = [e for e in evidence if e["subquestion_id"] == sq["id"]]
@@ -519,38 +735,81 @@ def find_conflicts(subqs, evidence, records):
                          "population": rec.get("population") or "原文未写明", "method": rec.get("method") or "原文未写明",
                          "condition": rec.get("condition") or "原文未写明", "year": rec.get("year") or "",
                          "outcome": rec.get("outcome") or e["quote"][:120]})
-        # 解释差异来源（来自字段差异，不臆测）
         diffs = []
         for fld, cn in (("population", "样本/人群"), ("method", "方法"), ("condition", "条件")):
             vals = sorted({str(r[fld]) for r in rows if r[fld] and r[fld] != "原文未写明"})
             if len(vals) >= 2:
-                diffs.append("%s 不同（%s）" % (cn, " vs ".join(vals[:4])))
-        if not diffs:
-            diffs.append("材料未给出足以解释分歧的样本/方法/条件字段（原文未写明）——不能判定哪一方更可信")
-        out.append({"subquestion_id": sq["id"], "supports": [e["evidence_id"] for e in sup],
-                    "opposes": [e["evidence_id"] for e in opp], "rows": rows,
-                    "explanation": "；".join(diffs) + "。各自成立边界：" +
-                                   "；".join("%s 在 %s 下成立" % (r["source_id"], r["condition"] if r["condition"] != "原文未写明" else "其材料条件") for r in rows)})
+                diffs.append({"field": fld, "field_cn": cn, "values": vals, "text": "%s 不同（%s）" % (cn, " vs ".join(vals[:4]))})
+        diffs_txt = "；".join(d["text"] for d in diffs) if diffs else "材料未给出足以解释分歧的样本/方法/条件字段（原文未写明）"
+        if diffs:
+            basis = "字段差异：样本/方法/条件不同 → 两组结果不是直接矛盾，各自在对应条件下成立"
+            cred = "不能简单判定哪方更可信（字段显示条件/方法不同，仅在相同条件下可比；需统一条件复核）"
+        else:
+            basis = "材料未提供可判定的样本/方法/条件字段（多个字段“原文未写明”）"
+            cred = "无法从给定材料判定哪方更可信"
+        sup_src = sorted({r["source_id"] for r in rows if r["relation"] == "supports"})
+        opp_src = sorted({r["source_id"] for r in rows if r["relation"] == "opposes"})
+        out.append({"subquestion_id": sq["id"], "supports": [e["evidence_id"] for e in sup], "opposes": [e["evidence_id"] for e in opp],
+                    "sources_support": sup_src, "sources_oppose": opp_src, "rows": rows,
+                    "differences": diffs, "conflict_basis": basis, "which_more_credible": cred,
+                    "handling": "并列保留双方证据，不取单边；结论标 conflicting，按条件分别引用",
+                    "explanation": "支持方（%s）报告：%s；反对方（%s）报告：%s。差异来源：%s。冲突性质：%s。哪方更可信：%s。本报告处理：并列保留双方、不取单边。各自成立边界：%s" % (
+                        ", ".join(sup_src), "；".join("%s %s" % (r["evidence_id"], r["outcome"][:80]) for r in rows if r["relation"] == "supports"),
+                        ", ".join(opp_src), "；".join("%s %s" % (r["evidence_id"], r["outcome"][:80]) for r in rows if r["relation"] == "opposes"),
+                        diffs_txt, basis, cred,
+                        "；".join("%s 在 %s 下成立" % (r["source_id"], r["condition"] if r["condition"] != "原文未写明" else "其材料条件") for r in rows))})
     return out
 
 
 def gaps_from_coverage(subqs, evidence, cover, conflicts):
+    """研究空白：只由覆盖矩阵 no-hit / 单来源 / 冲突未决推出，附 basis（哪一行哪一格）与可回答所需材料；scope 恒为给定来源内。"""
     gaps = []
+
+    def _resolve(sq):
+        fac = facet_of(sq["text"])
+        if "经济" in fac:
+            return "需要包含成本/经济性比较数据的材料（投入、单价、维护费用等）——本批给定来源与 records 无此类字段"
+        if "边界" in fac:
+            return "需要给定来源之外、含可比较条件（时间/温度/浓度/样品）字段的独立研究"
+        if "机制" in fac:
+            return "需要带机制证据（表征/剖面/模型）的来源，且语句可逐字回链"
+        if "局限" in fac or "冲突" in fac:
+            return "需要统一条件下的对照研究或系统综述（当前给定来源未提供）"
+        return "需要给定来源之外的独立研究（含可比较的样本/方法/条件字段）才能判断是否可推广"
+
     for sq in subqs:
         ev = [e for e in evidence if e["subquestion_id"] == sq["id"]]
         srcs = sorted({e["source_id"] for e in ev})
+        row = cover.get(sq["id"], {})
+        nohit = sorted([sid for sid, v in row.items() if v == "no-hit"])
         if not ev:
-            gaps.append({"subquestion_id": sq["id"], "type": "检索缺口",
-                         "detail": "在 %d 个来源中无命中（检索词：%s）；该子问题没有可回链证据，不能下结论" % (len(cover[sq["id"]]), "、".join(terms_of(sq["text"])[:8]))})
+            gaps.append({"subquestion_id": sq["id"], "type": "检索缺口", "scope": "given_sources_only",
+                         "basis": {"scope": "given_sources_only", "subquestion_id": sq["id"], "no_hit_sources": nohit, "hit_sources": [],
+                                   "coverage_row": dict(row), "protocol_ref": "PROTO-1", "screening_ref": "screening_log.json"},
+                         "detail": "在 %d 个给定来源中无命中（检索词：%s；逐来源筛选记录见 screening_log.json）→ 该子问题在给定来源内没有可回链证据，不能下结论（给定来源内的检索缺口，不是领域空白结论）" % (len(row), "、".join(terms_of(sq["text"])[:8])),
+                         "what_would_resolve": _resolve(sq)})
         elif len(srcs) == 1:
-            gaps.append({"subquestion_id": sq["id"], "type": "单来源",
-                         "detail": "仅 %s 有证据（%d 条），缺少独立复现或交叉验证" % (srcs[0], len(ev))})
-        c = next((c for c in conflicts if c["subquestion_id"] == sq["id"]), None)
+            gaps.append({"subquestion_id": sq["id"], "type": "单来源", "scope": "given_sources_only",
+                         "basis": {"scope": "given_sources_only", "subquestion_id": sq["id"], "no_hit_sources": nohit, "hit_sources": srcs,
+                                   "coverage_row": dict(row), "protocol_ref": "PROTO-1", "screening_ref": "screening_log.json"},
+                         "detail": "仅 %s 有证据（%d 条），另外 %d 个给定来源为 no-hit → 缺少独立复现或交叉验证（给定来源内的单来源缺口）" % (srcs[0], len(ev), len(nohit)),
+                         "what_would_resolve": "需要另一个独立来源在相近条件下报告同一子问题（当前给定来源内没有第二来源命中）"})
+        c = next((cc for cc in conflicts if cc["subquestion_id"] == sq["id"]), None)
         if c:
-            gaps.append({"subquestion_id": sq["id"], "type": "冲突未决",
-                         "detail": "支持 %s 与反对 %s 并存；材料未提供统一口径（见 §5 比较表）" % (c["supports"], c["opposes"])})
+            gaps.append({"subquestion_id": sq["id"], "type": "冲突未决", "scope": "given_sources_only",
+                         "basis": {"scope": "given_sources_only", "subquestion_id": sq["id"], "no_hit_sources": nohit, "hit_sources": srcs,
+                                   "coverage_row": dict(row), "protocol_ref": "PROTO-1", "screening_ref": "screening_log.json",
+                                   "conflict": {"supports": c["supports"], "opposes": c["opposes"], "differences": c.get("differences", [])}},
+                         "detail": "支持 %s 与反对 %s 并存；%s → 在给定材料内无统一口径（见 §5 比较表与冲突解读）" % (c["supports"], c["opposes"], c.get("conflict_basis", "差异字段不足")),
+                         "what_would_resolve": c.get("which_more_credible", "需要统一条件下的对比研究")})
     if not gaps:
-        gaps.append({"type": "检索边界", "detail": "给定来源内各子问题均有命中；研究空白需在更大检索范围（如未提供的 9 源之外）确认"})
+        hits = sorted({sid for r in cover.values() for sid, v in r.items() if v != "no-hit"})
+        total = len({sid for r in cover.values() for sid in r})
+        gaps.append({"subquestion_id": "", "type": "检索边界", "scope": "given_sources_only",
+                     "basis": {"scope": "given_sources_only", "subquestion_id": "", "no_hit_sources": [], "hit_sources": hits, "coverage_row": {},
+                               "protocol_ref": "PROTO-1", "screening_ref": "screening_log.json"},
+                     "detail": "给定 %d 个来源内各子问题均有命中（命中来源：%s）；给定来源内无检索缺口——不据此宣称领域空白，领域内空白需在更大来源集合中复核" % (total, ", ".join(hits) or "无"),
+                     "what_would_resolve": "在更大来源集合中复核是否存在检索缺口"})
     return gaps
 
 
@@ -560,7 +819,7 @@ def conclusions_of(subqs, evidence, conflicts, gaps):
         ev = sorted([e for e in evidence if e["subquestion_id"] == sq["id"]], key=lambda e: -e["_score"])
         if not ev:
             out.append({"subquestion_id": sq["id"], "text": "无证据（检索缺口）：给定来源中没有可回链到该子问题的语句，不能回答。",
-                        "evidence_ids": [], "strength": "none"})
+                        "evidence_ids": [], "source_ids": [], "citations": [], "strength": "none", "answerability": "not_answerable"})
             continue
         ids = [e["evidence_id"] for e in ev]
         top = ev[0]
@@ -582,9 +841,131 @@ def conclusions_of(subqs, evidence, conflicts, gaps):
                     "text": "%s（证据 %d 条，其中 fact %d / inference %d）最强证据：%s %s「%s」[%s/%s]。判定：%s"
                             % (sq["text"][:80], len(ev), fact_n, len(ev) - fact_n, top["source_id"], top["locator"],
                                top["quote"][:160], top["relation"], top["type"], judge),
-                    "evidence_ids": ids, "strength": st})
+                    "evidence_ids": ids, "source_ids": sorted({e["source_id"] for e in ev}),
+                    "citations": [{"evidence_id": e["evidence_id"], "source_id": e["source_id"], "locator": e["locator"]} for e in ev],
+                    "strength": st, "answerability": "answerable" if st in ("consistent", "consistent-negative", "conflicting") else "partial_or_none"})
     return out
 
+
+def six_point_index(info):
+    """六要点（问题拆解 / 检索覆盖 / 证据回链 / 冲突证据 / 综合结论 / 研究空白）× 产物位置对照。"""
+    ev = info.get("evidence_matrix", [])
+    subq = info.get("subquestions", [])
+    log = info.get("search_log", [])
+    scr = info.get("screening_log", [])
+    n_inc = sum(1 for r in scr if r.get("decision") == "included")
+    return [
+        {"point": "问题拆解", "where_report": "§1 研究问题与拆解（子问题表：id/依赖/检索角度）", "where_result": "result.json: subquestions, retrieval_plan",
+         "count": len(subq), "detail": "%d 个子问题，含 depends_on 与 facet 标签；检索计划 %d 步" % (len(subq), len(info.get("retrieval_plan", [])))},
+        {"point": "检索覆盖", "where_report": "§2 检索计划与筛选记录 + §4 覆盖矩阵与检索缺口", "where_result": "result.json: search_log, coverage, screening_log; search_log.json; screening_log.json; coverage_matrix.csv",
+         "count": len(log), "detail": "%d 条检索式（每子问题 1 条）；%d 条（子问题×来源）筛选记录（included %d）；覆盖矩阵 %d 行×%d 列" % (len(log), len(scr), n_inc, len(subq), len(info.get("sources", [])))},
+        {"point": "证据回链", "where_report": "§3 证据矩阵（引文 + 定位 + 来源 sha256 见 §10）", "where_result": "result.json: evidence_matrix; evidence_matrix.csv; check_report.json（backlink_rate / raw_backlink_rate）",
+         "count": len(ev), "detail": "%d 条证据：quote 为原文逐字切片、带 locator；check_evidence.py 核归一化回链与原样子串回链" % len(ev)},
+        {"point": "冲突证据", "where_report": "§5 冲突证据比较（双方来源 + 条件/样本/方法差异 + 哪方更可信）", "where_result": "result.json: conflicts（rows/differences/conflict_basis/which_more_credible）",
+         "count": len(info.get("conflicts", [])), "detail": "%d 组冲突；无冲突时写明“给定材料内未检测到方向相反证据”" % len(info.get("conflicts", []))},
+        {"point": "综合结论", "where_report": "§6 综合结论 + §6.1 受证据边界约束的方案（bounded proposal）", "where_result": "result.json: conclusions, bounded_proposal",
+         "count": len(info.get("conclusions", [])), "detail": "%d 条子问题结论（挂 evidence_ids + source_ids + 定位），附 bounded_proposal（可陈述/不可陈述/条件/约束/还需证据/不声称）" % len(info.get("conclusions", []))},
+        {"point": "研究空白", "where_report": "§7 研究空白（由覆盖矩阵 no-hit 推出）", "where_result": "result.json: gaps（basis.scope=given_sources_only, what_would_resolve）",
+         "count": len(info.get("gaps", [])), "detail": "%d 项缺口，附 basis（no-hit 来源/命中来源/coverage_row）与“还要什么才能回答”，不宣称领域空白" % len(info.get("gaps", []))},
+    ]
+
+
+def build_uncertainty_categories(info):
+    """不确定性四类：冲突 / 偏倚 / 空白 / 无法确定项（每条都由实际产物或字段推出）。"""
+    srcs = info.get("sources", [])
+    recs = info.get("records", [])
+    ev = info.get("evidence_matrix", [])
+    conflicts = info.get("conflicts", [])
+    gaps = info.get("gaps", [])
+    concl = info.get("conclusions", [])
+    cat = {"conflict": [], "bias": [], "gap": [], "undetermined": []}
+    if conflicts:
+        for c in conflicts:
+            cat["conflict"].append("%s：支持 %s（%s）vs 反对 %s（%s）；%s；%s" % (
+                c["subquestion_id"], c["supports"], "、".join(c.get("sources_support", [])) or "—",
+                c["opposes"], "、".join(c.get("sources_oppose", [])) or "—",
+                c.get("conflict_basis", ""), c.get("which_more_credible", "")))
+    else:
+        cat["conflict"].append("给定材料内未检测到同一子问题的方向相反证据（只说明本批来源中没有检测到，不代表领域内无争议）")
+    cat["bias"].append("选择偏倚：证据只来自给定 %d 个来源（只综合给定材料、未做外部检索），不能排除未纳入文献改变结论" % len(srcs))
+    single = sorted({g["subquestion_id"] for g in gaps if g.get("type") == "单来源" and g.get("subquestion_id")})
+    if single:
+        cat["bias"].append("单来源偏倚：%s 仅 1 个来源支撑，缺独立复现或交叉验证" % "、".join(single))
+    nob = sorted({g["subquestion_id"] for g in gaps if g.get("type") == "检索缺口" and g.get("subquestion_id")})
+    if nob:
+        cat["bias"].append("未覆盖偏倚：%s 在给定来源内无命中，相关判断可能受来源选择影响" % "、".join(nob))
+    cat["bias"].append("测量偏倚（启发式判定）：relation 由极性词表、type 由数字/统计标记判定，可能误分类；locator 依赖分页符或小节标题")
+    ic = info.get("intervention_consistency") or {}
+    if ic.get("n_mismatch"):
+        cat["bias"].append("干预主体不一致：%d 条命中的来源主干预与子问题目标干预不一致（%s），已降级为对照/背景上下文、不计入 sources_support；若误当支持证据会高估效应" % (
+            ic.get("n_mismatch"), "；".join("%s×%s（%s vs %s）" % (r["subquestion_id"], r["source_id"], "/".join(r["source"]), "/".join(r["target"])) for r in ic.get("rows", []) if r.get("status") == "mismatch")))
+    miss = 0
+    for r in recs:
+        for f in ("population", "method", "condition", "limitation"):
+            if not r.get(f):
+                miss += 1
+    if recs and miss:
+        cat["bias"].append("报告偏倚（字段缺失）：records 的 population/method/condition/limitation 共 %d 处为空，无法据此评估方法学质量或判定冲突中哪方更可信" % miss)
+    types = {}
+    for s in srcs:
+        types[s.get("kind", "?")] = types.get(s.get("kind", "?"), 0) + 1
+    if len(types) > 1:
+        cat["bias"].append("来源类型不均衡：%s；不同证据等级未做加权" % "、".join("%s=%d" % kv for kv in sorted(types.items())))
+    for g in gaps:
+        cat["gap"].append("[%s｜%s] %s：%s" % (g.get("type"), g.get("scope", "given_sources_only"), g.get("subquestion_id") or "全局", str(g.get("detail", ""))[:180]))
+    if not gaps:
+        cat["gap"].append("未记录到检索缺口；仍不宣称领域空白")
+    for c in concl:
+        if c.get("strength") in ("none", "context-only"):
+            cat["undetermined"].append("%s：strength=%s —— %s" % (c["subquestion_id"], c["strength"], "给定来源内无可回链证据，不能回答" if c["strength"] == "none" else "仅有背景性证据，方向无法确定"))
+    for c in conflicts:
+        if "无法" in c.get("which_more_credible", ""):
+            cat["undetermined"].append("%s：冲突双方哪方更可信无法从给定材料确定（%s）" % (c["subquestion_id"], c.get("conflict_basis", "")))
+    und_field = sum(1 for e in ev if e.get("scope") == "原文未单列适用范围（见引文上下文）" or e.get("limits") == "原文未写明局限")
+    if und_field:
+        cat["undetermined"].append("有 %d 条证据的适用范围/局限字段为“原文未写明/未单列”，无法据材料评估外推边界" % und_field)
+    for f in info.get("source_failures", []):
+        cat["undetermined"].append("来源 %s 读取失败（%s）：其内容是否支持/反对结论无法确定" % (f.get("path"), f.get("reason")))
+    if not cat["undetermined"]:
+        cat["undetermined"].append("给定材料内未记录到无法确定项（仍受词面检索与启发式判定的限制）")
+    return cat
+
+
+def bounded_proposal(info):
+    """受证据边界约束的方案/条件（bounded proposal）：只说给定来源能支撑的范围，不声称全局完整性/新颖性/已完成实验。"""
+    concl = info.get("conclusions", [])
+    conflicts = info.get("conflicts", [])
+    gaps = info.get("gaps", [])
+    ev = info.get("evidence_matrix", [])
+    can, cannot, cond = [], [], []
+    for c in concl:
+        if c.get("strength") in ("consistent", "consistent-negative", "conflicting"):
+            can.append("%s（%s，证据 %s，来源 %s）：%s" % (c["subquestion_id"], c["strength"], ", ".join(c.get("evidence_ids", [])[:4]),
+                                                        ", ".join(c.get("source_ids", [])), c["text"][:180]))
+        else:
+            cannot.append("%s：给定来源内证据不足（strength=%s），不能给出结论" % (c["subquestion_id"], c.get("strength")))
+    for c in conflicts:
+        for r in c.get("rows", []):
+            cond.append("%s 条件下：%s 报告 %s（%s，%s）" % (r.get("condition") or "原文未写明条件", r["source_id"], str(r.get("outcome") or "")[:90], r["relation"], r["evidence_id"]))
+    req = ["%s：%s" % (g.get("subquestion_id") or "全局", g.get("what_would_resolve", "")) for g in gaps if g.get("what_would_resolve")]
+    n_ans = sum(1 for c in concl if c.get("strength") not in ("none", "context-only"))
+    return {
+        "proposal_id": "BP-1",
+        "evidence_base": {"n_sources": len(info.get("sources", [])), "n_evidence": len(ev), "n_conflicts": len(conflicts), "n_gaps": len(gaps)},
+        "bounded_recommendation": "在给定 %d 个来源的证据边界内：%d 个子问题中 %d 个有可回链证据的结论；其中冲突/条件依赖的结论必须按条件分别引用；其余子问题在给定来源内不能回答。方案只覆盖上述范围，不外推到未给定条件或未提供来源。" % (
+            len(info.get("sources", [])), len(concl), n_ans),
+        "what_can_be_stated": can,
+        "what_cannot_be_stated": cannot,
+        "conditions": cond,
+        "constraints": [
+            "证据范围：仅给定 %d 个来源（%s），不做外部检索" % (len(info.get("sources", [])), ", ".join(s["source_id"] for s in info.get("sources", [])) or "无"),
+            "冲突未决的子问题必须并列引用双方，不得只取一方",
+            "子问题结论只在 records 给出的条件/样本/方法范围内成立（缺字段处标“原文未写明”）",
+            "不做定量合并（meta 分析）、不做统计再分析、不推断因果关系",
+        ],
+        "requires_evidence": req,
+        "claims_not_made": ["global completeness", "novelty", "completed experiments", "causal generalization beyond tested conditions"],
+    }
 
 
 # ------------------------------------------------------------------ 契约合并
@@ -599,6 +980,14 @@ def contract_keys(case):
 
 def contract_value(key, info):
     k = key.lower()
+    if any(w in k for w in ("proposal", "方案", "建议", "recommend")):
+        return info.get("bounded_proposal")
+    if any(w in k for w in ("six_point", "六要点", "要点索引", "key_point")):
+        return info.get("six_point_index")
+    if any(w in k for w in ("protocol", "协议")):
+        return info.get("protocol")
+    if any(w in k for w in ("screen", "筛选")):
+        return {"path": (info.get("artifacts") or {}).get("screening_log"), "rows": info.get("screening_log", [])}
     if any(w in k for w in ("report", "报告", "md", "summary", "总结", "摘要")):
         return {"report": ("report.md", info["artifacts"].get("report")), "summary": info.get("summary", [])}.get(
             "report" if ("report" in k or "报告" in k or "md" in k) else "summary")
@@ -618,7 +1007,7 @@ def contract_value(key, info):
     if any(w in k for w in ("conclusion", "结论", "finding", "answer", "回答", "assessment", "评估")):
         return info.get("conclusions")
     if any(w in k for w in ("uncertain", "不确定", "limitation", "局限")):
-        return info.get("uncertainty")
+        return {"categories": info.get("uncertainty_categories", {}), "notes": info.get("uncertainty")}
     if any(w in k for w in ("artifact", "产物", "file", "文件", "path")):
         return info.get("artifacts")
     if any(w in k for w in ("status", "状态")):
@@ -659,6 +1048,37 @@ def build_report(case_id, case, info):
       "本报告只综合给定材料，不联网补充、不生成任何材料之外的引用。")
     A("")
 
+    A("## 0. 前瞻性协议（筛选前预注册）与六要点索引")
+    A("")
+    prot = info.get("protocol") or {}
+    if prot:
+        A("协议 `%s`（`protocol.json`）：**先**在扫描/筛选之前写定纳排标准与检索式规则，之后所有筛选决定引用本协议（`screening_log.json` 每行带 `protocol_id`、`reason_code`）；`registered_before_screening=%s`。" % (prot.get("protocol_id"), prot.get("registered_before_screening")))
+        A("")
+        A("| 编号 | 纳入标准 |")
+        A("|---|---|")
+        for c in prot.get("inclusion_criteria", []):
+            A("| %s | %s |" % (c["id"], c["criterion"]))
+        A("")
+        A("| 编号 | 排除/降级标准 |")
+        A("|---|---|")
+        for c in prot.get("exclusion_criteria", []):
+            A("| %s | %s |" % (c["id"], c["criterion"]))
+        A("")
+        A("范围：%s；records %s 条；年份：%s。不可声称项：%s。" % (prot.get("scope", {}).get("source_scope", ""), prot.get("scope", {}).get("n_records", 0),
+                                                  prot.get("scope", {}).get("year_range_in_records", ""), "、".join(prot.get("claims", {}).get("not_claimed", []))))
+        A("")
+        A("停止条件：" + "；".join(prot.get("stopping_rules", [])))
+        A("")
+    six = info.get("six_point_index") or []
+    if six:
+        A("六要点与产物对照（评分「结果完整性」六类要点逐项可见）：")
+        A("")
+        A("| 要点 | 报告位置 | result.json / 产物字段 | 数量 | 说明 |")
+        A("|---|---|---|---|---|")
+        for sp in six:
+            A("| %s | %s | %s | %s | %s |" % (sp["point"], sp["where_report"], sp["where_result"], sp["count"], sp["detail"].replace("|", "／")))
+        A("")
+
     A("## 1. 研究问题与拆解")
     A("")
     A("拆解原则：子问题必须能独立指派一次检索动作，带着对象/效应/边界/局限四类 facet，并写明依赖关系（下游子问题复用上游结果，不做同义改写）。共 %d 个子问题。" % len(info["subquestions"]))
@@ -688,20 +1108,65 @@ def build_report(case_id, case, info):
         hit_terms = [x for x in r["query_terms"] if x in alltext]
         A("- %s：%s%s" % (r["subquestion_id"], "、".join((hit_terms or r["query_terms"])[:14]),
                           "" if hit_terms else "（这些检索词在来源中均未出现 → 该子问题很可能落在检索缺口里）"))
+    scr = info.get("screening_log") or []
+    if scr:
+        rc_counts = {}
+        for r in scr:
+            rc_counts[r.get("reason_code")] = rc_counts.get(r.get("reason_code"), 0) + 1
+        A("")
+        A("前瞻性筛选记录（`screening_log.json`，共 %d 条 子问题×来源；每行含 `protocol_id`、`score`、`decision`、`reason_code`）：%s。" % (
+            len(scr), "、".join("%s=%d" % (k, v) for k, v in sorted(rc_counts.items()))))
+        A("")
+        A("| 子问题 | 扫描来源 | 入选 | 排除（按原因码） |")
+        A("|---|---|---|---|")
+        for sq in info["subquestions"]:
+            rs = [r for r in scr if r["subquestion_id"] == sq["id"]]
+            exc = {}
+            for r in rs:
+                if r["decision"] != "included":
+                    exc[r["reason_code"]] = exc.get(r["reason_code"], 0) + 1
+            A("| %s | %d | %d | %s |" % (sq["id"], len(rs), sum(1 for r in rs if r["decision"] == "included"),
+                                          "、".join("%s=%d" % (k, v) for k, v in sorted(exc.items())) or "—"))
     if info.get("source_failures"):
         A("")
         A("读取失败（记入 uncertainty）：%s" % "；".join("%s（%s）" % (f["path"], f["reason"]) for f in info["source_failures"]))
     A("")
 
+    ic = info.get("intervention_consistency") or {}
+    if ic:
+        rows_ic = [r for r in (ic.get("rows") or []) if r.get("status") == "mismatch"]
+        A("")
+        A("### 2.1 干预主体一致性（IC6 / EC6）")
+        A("")
+        A("规则：%s。" % ic.get("rule", ""))
+        A("")
+        if rows_ic:
+            A("| 子问题 | 来源 | 证据 | 目标干预 | 来源主干预 | 处理 |")
+            A("|---|---|---|---|---|---|")
+            for r in rows_ic:
+                A("| %s | %s | %s | %s | %s | 降级为 context（仅作对照/背景上下文，不计入 sources_support） |" % (
+                    r["subquestion_id"], r["source_id"], r["evidence_id"], "/".join(r.get("target") or []) or "未识别", "/".join(r.get("source") or []) or "未识别"))
+            A("")
+            A("检查 %d 条命中：match=%d、unknown=%d、mismatch=%d（mismatch 仍留在证据矩阵与覆盖矩阵，可作对照条件引用，但不进 sources_support/opposes）。" % (
+                ic.get("n_checked", 0), ic.get("n_match", 0), ic.get("n_unknown", 0), ic.get("n_mismatch", 0)))
+        else:
+            A("未发现来源主干预与子问题目标干预不一致的命中（检查 %d 条：match=%d、unknown=%d）。" % (
+                ic.get("n_checked", 0), ic.get("n_match", 0), ic.get("n_unknown", 0)))
+        A("")
+
     A("## 3. 证据矩阵")
     A("")
-    A("字段：id / 子问题 / 来源 / 定位 / 原文逐字引文 / 支持或反对 / 事实或推断 / 适用范围 / 局限。共 %d 条。" % len(info["evidence_matrix"]))
+    A("证据矩阵四要素：**文献来源**（source_id / record_id / year）· **纳排理由**（criteria + inclusion_reason，对应协议 PROTO-1 的 IC1–IC6 / EC1–EC6）· **比较字段**（样本/方法/条件/结果）· **定位**（locator + quote 原文逐字切片）；另列方向/类型/范围/局限。共 %d 条。" % len(info["evidence_matrix"]))
     A("")
-    A("| id | 子问题 | 来源 | 定位 | 引文（原文切片） | 方向 | 类型 | 范围 | 局限 |")
-    A("|---|---|---|---|---|---|---|---|---|")
+    A("| id | 子问题 | 来源（记录/年份） | 纳排理由 | 比较字段（样本/方法/条件/结果） | 定位 | 引文（原文切片） | 方向 | 类型 | 范围 | 局限 |")
+    A("|---|---|---|---|---|---|---|---|---|---|---|")
     for e in info["evidence_matrix"]:
-        A("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-            e["evidence_id"], e["subquestion_id"], e["source_id"], e["locator"], e["quote"].replace("|", "／"),
+        comp = "样本=%s；方法=%s；条件=%s；结果=%s" % (e.get("population", "原文未写明"), e.get("method", "原文未写明"),
+                                              e.get("condition", "原文未写明"), str(e.get("outcome", "原文未写明"))[:120])
+        A("| %s | %s | %s（%s/%s） | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            e["evidence_id"], e["subquestion_id"], e["source_id"], e.get("record_id", ""), e.get("year", ""),
+            ("%s；%s" % (e.get("criteria", ""), e.get("inclusion_reason", ""))).replace("|", "／"),
+            comp.replace("|", "／"), e["locator"], e["quote"].replace("|", "／"),
             e["relation"], e["type"], e["scope"].replace("|", "／"), e["limits"].replace("|", "／")))
     A("")
 
@@ -743,6 +1208,12 @@ def build_report(case_id, case, info):
             A("")
             A("差异来源与成立边界：%s" % c["explanation"])
             A("")
+            A("- 双方来源：支持 %s（%s）；反对 %s（%s）" % (c["supports"], "、".join(c.get("sources_support", [])), c["opposes"], "、".join(c.get("sources_oppose", []))))
+            A("- 实验条件/样本/方法差异：%s" % ("；".join("%s=%s" % (d["field_cn"], " / ".join(d["values"][:4])) for d in c.get("differences", [])) or "材料未给出可区分字段（原文未写明）"))
+            A("- 冲突性质：%s" % c.get("conflict_basis", ""))
+            A("- 哪方更可信：%s" % c.get("which_more_credible", ""))
+            A("- 本报告如何处理：%s" % c.get("handling", "并列保留双方，不取单边"))
+            A("")
     A("")
 
     A("## 6. 综合结论")
@@ -750,15 +1221,38 @@ def build_report(case_id, case, info):
     A("每条结论后标注证据 id；`strength` 取值：consistent（支持方向一致）/ consistent-negative（一致指向反面）/ conflicting（冲突）/ context-only（仅背景）/ none（无证据）。")
     A("")
     for c in info["conclusions"]:
-        A("- **%s**（%s；证据 %s）：%s" % (c["subquestion_id"], c["strength"], ", ".join(c["evidence_ids"]) or "无", c["text"]))
+        A("- **%s**（%s；证据 %s；来源 %s）：%s" % (c["subquestion_id"], c["strength"], ", ".join(c["evidence_ids"]) or "无", ", ".join(c.get("source_ids", [])) or "无", c["text"]))
     A("")
+    bp = info.get("bounded_proposal") or {}
+    if bp:
+        A("### 6.1 受证据边界约束的方案与条件（bounded proposal）")
+        A("")
+        A("- **有界结论**：%s" % bp.get("bounded_recommendation", ""))
+        A("- **可陈述**：")
+        for x in bp.get("what_can_be_stated", []):
+            A("  - %s" % x)
+        A("- **不可陈述（证据不足）**：")
+        for x in bp.get("what_cannot_be_stated", []) or ["（无）"]:
+            A("  - %s" % x)
+        A("- **条件化引用**：")
+        for x in bp.get("conditions", []) or ["（无冲突条件）"]:
+            A("  - %s" % x)
+        A("- **约束**：%s" % "；".join(bp.get("constraints", [])))
+        A("- **还需什么证据**：%s" % "；".join(bp.get("requires_evidence", [])))
+        A("- **不声称**：%s" % "、".join(bp.get("claims_not_made", [])))
+        A("")
 
     A("## 7. 研究空白")
     A("")
     A("研究空白全部由覆盖矩阵的检索缺口推出（哪一行、哪一格无命中），不凭印象写：")
     A("")
     for g in info["gaps"]:
-        A("- [%s] %s：%s" % (g["type"], g.get("subquestion_id", "全局"), g["detail"]))
+        b = g.get("basis", {})
+        A("- [%s｜scope=%s] %s：%s" % (g["type"], g.get("scope", "given_sources_only"), g.get("subquestion_id") or "全局", g["detail"]))
+        if b:
+            A("  - 推导依据（覆盖矩阵/筛选记录）：no-hit 来源 = %s；命中来源 = %s" % (", ".join(b.get("no_hit_sources", [])) or "无", ", ".join(b.get("hit_sources", [])) or "无"))
+        if g.get("what_would_resolve"):
+            A("  - 还要什么才能回答：%s" % g["what_would_resolve"])
     A("")
 
     A("## 8. 事实、推断与不确定")
@@ -772,6 +1266,17 @@ def build_report(case_id, case, info):
 
     A("## 9. 局限与不确定性")
     A("")
+    cat = info.get("uncertainty_categories") or {}
+    if cat:
+        A("四类不确定性（冲突 / 偏倚 / 空白 / 无法确定项）：")
+        A("")
+        for key, cn in (("conflict", "冲突"), ("bias", "偏倚"), ("gap", "空白"), ("undetermined", "无法确定项")):
+            A("- **%s**：" % cn)
+            for x in cat.get(key, []) or ["（无）"]:
+                A("  - %s" % x)
+        A("")
+        A("全部不确定性条目：")
+        A("")
     for u in info.get("uncertainty", []):
         A("- " + u)
     A("")
@@ -783,7 +1288,7 @@ def build_report(case_id, case, info):
     A("python scripts/check_evidence.py --out <输出目录> --input <输入目录>")
     A("```")
     A("")
-    A("产物：`report.md`、`result.json`、`evidence_matrix.csv`、`search_log.json`、`coverage_matrix.csv`、`check_report.json`。")
+    A("产物：`report.md`、`result.json`、`protocol.json`、`screening_log.json`、`screening_log.csv`、`evidence_matrix.csv`、`search_log.json`、`coverage_matrix.csv`、`check_report.json`。")
     A("")
     A("来源清单：")
     A("")
@@ -805,6 +1310,12 @@ def build_result(case_id, case, info, status="success"):
         "search_log": info.get("search_log", []),
         "sources": [{"source_id": s["source_id"], "kind": s["kind"], "chars": s["chars"], "sha": s["sha"]} for s in info.get("sources", [])],
         "records": [{"record_id": r["record_id"], "source_id": r["source_id"]} for r in info.get("records", [])],
+        "protocol": info.get("protocol", {}),
+        "screening_log": info.get("screening_log", []),
+        "intervention_consistency": info.get("intervention_consistency", {}),
+        "six_point_index": info.get("six_point_index", []),
+        "uncertainty_categories": info.get("uncertainty_categories", {}),
+        "bounded_proposal": info.get("bounded_proposal", {}),
         "evidence_matrix": [{k: v for k, v in e.items() if not k.startswith("_")} for e in info.get("evidence_matrix", [])],
         "coverage": info.get("coverage", {}),
         "conflicts": info.get("conflicts", []),

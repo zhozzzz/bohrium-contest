@@ -6,8 +6,31 @@
  "n_evidence": 8,
  "n_backlinked": 8,
  "backlink_failed": [],
+ "raw_backlink_rate": 1.0,
+ "raw_not_hit": [],
  "n_conclusions": 4,
  "missing_citations": [],
+ "bad_conclusions": [],
  "n_conflicts": 2,
- "n_gaps": 3
+ "n_gaps": 3,
+ "n_screening_rows": 20,
+ "n_screening_included": 8,
+ "n_screening_context_only": 0,
+ "n_intervention_mismatch": 0,
+ "six_points": [
+  "冲突证据",
+  "检索覆盖",
+  "研究空白",
+  "综合结论",
+  "证据回链",
+  "问题拆解"
+ ],
+ "protocol_id": "PROTO-1",
+ "uncertainty_categories": [
+  "bias",
+  "conflict",
+  "gap",
+  "undetermined"
+ ],
+ "bounded_proposal_constraints": 4
 }

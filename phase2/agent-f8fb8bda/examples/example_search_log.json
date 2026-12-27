@@ -1,5 +1,5 @@
 {
- "note": "示例：完整 search_log.json 由 run_research.py 写出；此处只保留前 2 条子问题日志以控制体积",
+ "question": "Zn-Al 涂层能否降低船用钢的腐蚀速率？效应在哪些条件下成立？长期效果与施工成本如何？",
  "subquestions": [
   {
    "id": "SQ1",
@@ -144,6 +144,52 @@
    "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
    "failed": [],
    "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ3",
+   "query_terms": [
+    "层失效",
+    "涂层失",
+    "个月",
+    "失效",
+    "层失",
+    "效果",
+    "机制",
+    "暴露",
+    "长期"
+   ],
+   "sources_scanned": 5,
+   "hits": [
+    {
+     "source_id": "s04_review_2020",
+     "score": 0.94
+    },
+    {
+     "source_id": "s03_field_2023",
+     "score": 0.84
+    }
+   ],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
+  },
+  {
+   "subquestion_id": "SQ4",
+   "query_terms": [
+    "工成本",
+    "施工成",
+    "涂层的",
+    "工成",
+    "工艺",
+    "成本",
+    "施工",
+    "层的"
+   ],
+   "sources_scanned": 5,
+   "hits": [],
+   "dedup": "检索词去重；每来源只取最匹配 1 句；evidence_id 全局唯一",
+   "failed": [],
+   "stop_condition": "含判别性词且 score ≥ 0.25×最高分的前 3 个来源（≤3 条）；全部来源已扫描"
   }
  ],
  "sources": [
@@ -172,5 +218,6 @@
    "chars": 282,
    "sha": "5f6fcae4b9a8"
   }
- ]
+ ],
+ "source_failures": []
 }

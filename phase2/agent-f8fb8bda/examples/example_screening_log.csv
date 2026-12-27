@@ -1,0 +1,21 @@
+protocol_id,subquestion_id,source_id,rank,score,decision,reason_code,criteria,evidence_id,reason
+PROTO-1,SQ1,s01_immersion_2021,1,1.98,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E1,IC2/IC3：含判别性词且 score=1.98 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ1,s02_eis_2022,3,0.8,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E3,IC2/IC3：含判别性词且 score=0.80 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ1,s03_field_2023,2,0.98,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E2,IC2/IC3：含判别性词且 score=0.98 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ1,s04_review_2020,4,0.25,excluded,BELOW_THRESHOLD,EC,,EC2：score=0.25 < 0.25×最高分（1.98）→ 不入围
+PROTO-1,SQ1,s05_humid_2024,5,0.0,excluded,NO_DISCRIMINATIVE_TERM,EC,,EC3：不含子问题判别性检索词（score=0）→ 覆盖矩阵记 no-hit
+PROTO-1,SQ2,s01_immersion_2021,3,1.19,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E6,IC2/IC3：含判别性词且 score=1.19 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ2,s02_eis_2022,4,0.66,excluded,TOPK_CAP,EC,,EC2：入围但超出 top-3 名额（截断）→ 留痕但不取证据
+PROTO-1,SQ2,s03_field_2023,1,1.91,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E4,IC2/IC3：含判别性词且 score=1.91 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ2,s04_review_2020,5,0.27,excluded,BELOW_THRESHOLD,EC,,EC2：score=0.27 < 0.25×最高分（1.91）→ 不入围
+PROTO-1,SQ2,s05_humid_2024,2,1.28,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E5,IC2/IC3：含判别性词且 score=1.28 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ3,s01_immersion_2021,4,0.07,excluded,BELOW_THRESHOLD,EC,,EC2：score=0.07 < 0.25×最高分（0.94）→ 不入围
+PROTO-1,SQ3,s02_eis_2022,5,0.0,excluded,NO_DISCRIMINATIVE_TERM,EC,,EC3：不含子问题判别性检索词（score=0）→ 覆盖矩阵记 no-hit
+PROTO-1,SQ3,s03_field_2023,2,0.84,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E8,IC2/IC3：含判别性词且 score=0.84 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ3,s04_review_2020,1,0.94,included,SELECTED,"IC1,IC2,IC3,IC4,IC5,IC6",E7,IC2/IC3：含判别性词且 score=0.94 ≥ 0.25×最高分、在 top-3 内；IC4 取最强可引句；IC5 逐字切片可回链；IC6 干预一致（match）
+PROTO-1,SQ3,s05_humid_2024,3,0.1,excluded,BELOW_THRESHOLD,EC,,EC2：score=0.10 < 0.25×最高分（0.94）→ 不入围
+PROTO-1,SQ4,s01_immersion_2021,1,0.49,excluded,NO_ELIGIBLE_SENTENCE,EC,,EC4：候选句全为标题/碎片（2）或否定主题句（1）→ 无可用的逐字证据句
+PROTO-1,SQ4,s02_eis_2022,4,0.17,excluded,NO_ELIGIBLE_SENTENCE,EC,,EC4：候选句全为标题/碎片（1）或否定主题句（1）→ 无可用的逐字证据句
+PROTO-1,SQ4,s03_field_2023,3,0.17,excluded,NO_ELIGIBLE_SENTENCE,EC,,EC4：候选句全为标题/碎片（1）或否定主题句（1）→ 无可用的逐字证据句
+PROTO-1,SQ4,s04_review_2020,2,0.18,excluded,NO_ELIGIBLE_SENTENCE,EC,,EC4：候选句全为标题/碎片（1）或否定主题句（0）→ 无可用的逐字证据句
+PROTO-1,SQ4,s05_humid_2024,5,0.17,excluded,NO_ELIGIBLE_SENTENCE,EC,,EC4：候选句全为标题/碎片（1）或否定主题句（0）→ 无可用的逐字证据句
