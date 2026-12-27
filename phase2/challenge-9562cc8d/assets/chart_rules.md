@@ -2,16 +2,17 @@
 
 输入：`profile.json` 里每列的 `dtype`（numeric / datetime / categorical / text）与 `unique`。
 
-| 条件 | 图型 | 误差线/标注 | 不推荐（理由） |
+| 条件 | 图型 | 误差线/统计/标注 | 不推荐（理由） |
 |---|---|---|---|
-| `x` categorical 且 `unique ≤ 8`，无 hue | `bar` | 组均值 ± SD；柱上 `n=` | `pie`（角度夸大差异，无法精确比较）、3D 柱（透视扭曲长度） |
-| `x` categorical 且 `unique > 8` | `barh`（按均值降序） | 同上 | 竖向柱（标签重叠）、`pie` |
-| `x` categorical + `hue` categorical（≤8×4） | `grouped_bar` | 组均值 ± SD；图例 = hue | 堆叠柱（读不出绝对值）、双轴（量纲混用误导） |
-| 组合超过 8×4 | `heatmap` | 单元内标数值 + colorbar(带单位) | 堆叠柱 |
-| `x` datetime | `line` | 均值折线 + SD 误差线 | 并列柱（时间序列应连续）、`pie` |
-| `x` numeric 且 `unique ≤ 12` | `line` | 同上 | `pie` |
-| `x` numeric 且 `unique > 12`，`y` numeric | `scatter` | 图注/角标给 Spearman ρ、n | 柱状（连续 x 用柱暗示离散）、百分比堆积 |
-| 仅单个 numeric `y` | `hist` | 自动分箱 + `n =` | `pie` |
+| `x` categorical / 低基数分组（≤8），无 hue | `bar` | 组均值 ± SD；`n=`；自动检验 + Holm；2–4 组括号，>4 组字母 | `pie`（角度夸大差异，无法精确比较）、3D 柱（透视扭曲长度） |
+| 同上但 >8 类 | `barh`（按均值降序） | 同上 | 竖向柱（标签重叠）、`pie` |
+| `x` 分类 + `hue` 分类（≤8×4） | `grouped_bar` | 组均值 ± SD；逐 hue 检验；图例 = hue | 堆叠柱（读不出绝对值）、双轴（量纲混用误导） |
+| 组合超过 8×4 | `heatmap` | 单元数值 + colorbar（vmin/vmax 对齐源值） | 堆叠柱 |
+| `x` 时间 | `line` | 均值折线 + SD 误差线；n | 并列柱（时间序列应连续）、`pie` |
+| `x` 数值且 `unique ≤ 12`（题面要趋势） | `line` | 同上 | `pie` |
+| `x` 数值（题面比较/分组）且 `unique ≤ 8` | `bar` | 组均值 ± SD + 检验 | 只列均值不检验 |
+| `x` 数值（连续），`y` 数值问相关 | `scatter` | Pearson/Spearman r/p/n；不画误差线 | 柱状（连续 x 用柱暗示离散）、百分比堆积 |
+| 仅单个 numeric `y` 且问分布 | `hist` | 自动分箱 + `n =` | `pie` |
 
 ## 配色（Okabe-Ito，色盲安全）
 
@@ -35,5 +36,6 @@
 
 ## 统计标注口径
 
-- 默认只做**描述性统计**：均值 ± SD、n；图注写明"未做假设检验"。
-- 若题目要求检验：方法写全（如 t 检验 / Mann-Whitney U / ANOVA + 事后校正），在 `chart_plan` 与图注中写；不要在图上画未计算的显著性星号。
+- 组间比较自动检验：2 组 Welch t（n 小/非参 Mann-Whitney）；≥3 组 ANOVA / Welch ANOVA / Kruskal-Wallis + 两两 Holm；图上画括号+星号/校正 p 或字母。
+- 相关自动给 Pearson r/p + Spearman ρ/p/n；图注写明；不把相关当因果。
+- 所有 p/均值/SD 由源表现算并写入 `figure_meta.json`，`figure_check` 独立回算；无法检验时写原因，不编造星号。

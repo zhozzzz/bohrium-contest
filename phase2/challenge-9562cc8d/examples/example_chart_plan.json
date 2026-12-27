@@ -1,11 +1,73 @@
 {
- "dataset": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\demo_data.csv",
+ "dataset": "/input/example_data.csv",
+ "data_file": "example_data.csv",
  "table": null,
+ "query": null,
+ "tables": [],
+ "table_selection": null,
+ "headerless": false,
+ "header_source": "header",
+ "case_id": "example-demo",
+ "case_path": "/input/case.json",
  "n_rows": 36,
- "question": "处理组对细胞活力的影响",
+ "panels": [
+  {
+   "id": "A",
+   "question_id": "Q1",
+   "question": "不同处理组的细胞活力均值是否有显著差异？",
+   "type": "group",
+   "chart": "bar",
+   "x": "处理组",
+   "y": "细胞活力(%)",
+   "hue": null,
+   "x_label": "处理组",
+   "y_label": "细胞活力 (%)",
+   "title": "细胞活力 by 处理组",
+   "why": "问题要求比较不同组；用组均值 + 误差线 + 显著性检验，不用饼图/3D。",
+   "not_recommended": [
+    "pie（角度比较会夸大无序分类差异）",
+    "3D 柱/堆叠柱（透视/比例难读）"
+   ],
+   "method_hint": "",
+   "errors": [],
+   "warnings": [],
+   "error_bar": "sd",
+   "annotate_n": true,
+   "significance": true,
+   "stats_method": "auto"
+  },
+  {
+   "id": "B",
+   "question_id": "Q2",
+   "question": "细胞活力的分布如何？",
+   "type": "distribution",
+   "chart": "hist",
+   "x": null,
+   "y": "细胞活力(%)",
+   "hue": null,
+   "x_label": "细胞活力 (%)",
+   "y_label": "Count",
+   "title": "Distribution of 细胞活力",
+   "why": "问题要求分布；用直方图显示整体分布并标 n。",
+   "not_recommended": [
+    "饼图（不适合连续分布）"
+   ],
+   "method_hint": "",
+   "errors": [],
+   "warnings": [],
+   "error_bar": "sd",
+   "annotate_n": true,
+   "significance": false,
+   "stats_method": "auto"
+  }
+ ],
+ "chart": "bar",
  "x": "处理组",
  "y": "细胞活力(%)",
  "hue": null,
+ "x_label": "处理组",
+ "y_label": "细胞活力 (%)",
+ "title": "示例：处理组细胞活力",
  "agg": "mean",
  "error": "sd",
  "annotate_n": true,
@@ -15,19 +77,16 @@
   "pdf"
  ],
  "dpi": 300,
- "width_mm": 85,
- "height_mm": 60,
- "why": "分类 x（3 类）+ 数值 y：用长度比较组均值，误差线给 SD，柱上标 n。",
+ "width_mm": 190,
+ "height_mm": 65,
+ "why": "问题要求比较不同组；用组均值 + 误差线 + 显著性检验，不用饼图/3D。；问题要求分布；用直方图显示整体分布并标 n。",
  "not_recommended": [
-  "pie（角度比较无序分类会夸大差异）",
-  "3D 柱（透视扭曲长度）"
+  "3D 柱/堆叠柱（透视/比例难读）",
+  "pie（角度比较会夸大无序分类差异）",
+  "饼图（不适合连续分布）"
  ],
- "caption_template": "细胞活力(%) 随 处理组 的分布。柱高/点为均值，误差线为 标准差（SD），n = 每组样本数（见柱上标注）；未做推断统计，仅描述性汇总。数据来源：demo_data.csv。",
  "errors": [],
  "warnings": [],
- "chart": "bar",
- "x_label": "处理组",
- "y_label": "细胞活力 (%)",
- "title": "处理组对细胞活力的影响",
- "notes": "missing values are dropped pairwise for the plotted columns; see profile.json for per-column missing counts"
+ "caption_template": "",
+ "statistics": "auto: 2组→Welch t / Mann-Whitney；≥3组→ANOVA/Welch ANOVA/Kruskal-Wallis + Holm 两两比较；相关→Pearson+Spearman"
 }

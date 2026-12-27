@@ -8,19 +8,23 @@
    300.0
   ],
   "png_px": [
-   991,
-   696
+   2274,
+   803
   ],
-  "pdf_bytes": 16240,
-  "caption_len": 146,
-  "groups_checked": 3,
-  "groups_mismatch": 0,
+  "image_nonblank": true,
+  "pdf_bytes": 24445,
+  "n_panels": 2,
+  "caption_len": 258,
+  "rows": 36,
   "min_luminance_gap_first4": 0.0361,
-  "min_font_pt": 7
+  "min_font_pt": 7,
+  "text_count": 41,
+  "text_overlaps": 0
  },
  "chart": "bar",
  "files": {
-  "png": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.png",
-  "pdf": "C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\challenge-9562cc8d\\work\\out\\figure.pdf"
- }
+  "png": "/app/output/figure.png",
+  "pdf": "/app/output/figure.pdf"
+ },
+ "panels": 2
 }

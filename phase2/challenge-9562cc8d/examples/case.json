@@ -1,0 +1,29 @@
+{
+ "case_id": "example-demo",
+ "title": "示例：处理组细胞活力",
+ "data_file": "example_data.csv",
+ "questions": [
+  {
+   "id": "Q1",
+   "question": "不同处理组的细胞活力均值是否有显著差异？"
+  },
+  {
+   "id": "Q2",
+   "question": "细胞活力的分布如何？"
+  }
+ ],
+ "output_contract": {
+  "required_files": [
+   "figure.png",
+   "figure.pdf",
+   "figure_caption.txt",
+   "figure_meta.json",
+   "figure_check.json",
+   "result.json",
+   "report.md"
+  ],
+  "figure": "figure.png",
+  "caption": "图注",
+  "result": "result.json"
+ }
+}
