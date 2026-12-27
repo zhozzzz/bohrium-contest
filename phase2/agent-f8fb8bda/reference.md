@@ -1,23 +1,5 @@
 # reference｜输入字段、算法口径、result.json 与常见问题
 
-## 0. v4 人机协同新增：`apply_synthesis.py`
-
-```bash
-python scripts/apply_synthesis.py --out /app/output --input /input --synthesis /app/work/synthesis.json
-```
-
-`synthesis.json`（Agent 亲手写，不用脚本生成）：
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `summary` | string | Agent 总综述，非模板句；写入 `result.summary=[summary]` 和 report §6 开头 |
-| `conclusions[]` | array | 每个子问题一条；含 `subquestion_id`、`text`、`strength`、`evidence_ids` |
-| `conflict_notes` | string，可选 | 冲突机制分析；追加在 report §5 表后（`### 冲突机制分析（Agent）`），不改标题 |
-| `research_gaps_prose` | string，可选 | 研究空白展开；追加在 report §7 表后（`### 研究空白展开（Agent）`） |
-
-`apply_synthesis` 先校验：全部 `subquestion_id` 存在且不重复、`evidence_ids` 都存在于 `evidence_matrix`、`strength ∈ {consistent,consistent-negative,conflicting,context-only,none}`、`strength≠none` 时 `evidence_ids` 非空、每个子问题都覆盖、`summary/text` 非空。失败 exit 1 且**不写任何文件**；成功后才原子替换 `result.json`/`report.md`。  
-它只更新 `result.summary/conclusions` 和 `report` 的 §6（替换模板）及可选 §5/§7 追加；**绝不改 10 个 `##` 标题、§3 证据矩阵表或 evidence_matrix 内容**，也不重跑检索。`result.output_contract` 写回 case 原理对象；原有顶层契约字段保留。
-
 ## 1. 命令行
 
 | 参数 | 默认 | 说明 |
@@ -27,7 +9,8 @@ python scripts/apply_synthesis.py --out /app/output --input /input --synthesis /
 | `--work` | `/app/work` | 临时目录（当前只建目录） |
 | `--topk` | `3` | 每个子问题最多取几个来源的证据（每来源 1 条） |
 | `--question` | 空 | 覆盖 `case.json`/`task.md` 里的研究问题 |
-| `check_evidence.py --out --input [--quiet]` | — | 只读验收；0 = PASS/PARTIAL，1 = FAIL；结果写 `<out>/check_report.json`（含 `backlink_rate`、`backlink_failed`、`missing_citations`） |
+
+`check_evidence.py --out <输出> [--input <输入>] [--quiet]`：0 = PASS/PARTIAL，1 = FAIL；结果写 `<out>/check_report.json`（含 `backlink_rate`、`backlink_failed`、`missing_citations`）。
 
 ## 2. `case.json` 识别（缺哪个都继续）
 
@@ -75,15 +58,13 @@ python scripts/apply_synthesis.py --out /app/output --input /input --synthesis /
 | 文件 | 关键内容 |
 |---|---|
 | `report.md` | 10 节：拆解表 / 检索计划+检索词 / 证据矩阵表 / 覆盖矩阵 / 冲突比较 / 结论 / 空白 / 事实推断 / 局限 / 复现+来源清单（sha） |
-| `result.json` | `case_id, status, question, subquestions[], retrieval_plan[], search_log[], sources[], records[], evidence_matrix[], coverage{sq:{sid:"covered"/"no-hit"}}, conflicts[], gaps[], conclusions[], summary[], artifacts{}, uncertainty[], change_log[], output_contract{}` + 原契约顶层字段 + `output_contract_notes` |
+| `result.json` | `case_id, status, question, subquestions[], retrieval_plan[], search_log[], sources[], records[], evidence_matrix[], coverage{sq:{sid:"covered"/"no-hit"}}, conflicts[], gaps[], conclusions[], summary[], artifacts{}, uncertainty[], change_log[]` + 契约字段 + `output_contract_notes` |
 | `evidence_matrix.csv` | `evidence_id, subquestion_id, source_id, record_id, locator, quote, relation, type, scope, limits, score`（UTF-8-SIG） |
 | `search_log.json` | question、subquestions、retrieval_plan、log（检索词/扫描数/命中/去重/停止条件）、sources（字符数、sha）、source_failures |
 | `coverage_matrix.csv` | 子问题 × 来源命中计数 + n_evidence + n_sources_hit |
 | `check_report.json` | `ok, issues, notes, backlink_rate, n_evidence, n_backlinked, backlink_failed, n_conclusions, missing_citations, n_conflicts, n_gaps` |
 
 `status`：`success`（有来源且全流程完成）｜`partial`（无来源或异常；骨架 result.json 也是 partial）。
-
-**结论字段**：`subquestion_id / text / evidence_ids / strength`；`summary` 是字符串数组（v4 回填后为 `[Agent 总综述]`）；`output_contract` 保留 case 原对象。
 
 ## 7. 常见问题
 

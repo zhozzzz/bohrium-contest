@@ -484,7 +484,7 @@
  "conclusions": [
   {
    "subquestion_id": "SQ1",
-   "text": "实验室证据支持 Zn-Al 涂层短期降低腐蚀：30 天失重实验腐蚀速率降低 62%，涂层电荷转移电阻为裸钢 4.8 倍（E1），EIS 低频阻抗高一个数量级（E3）；但厦门海洋大气 12 个月现场暴晒与裸钢无显著差异（E2）。短时电化学/浸泡结果不能直接外推到长期现场。",
+   "text": "Zn-Al 涂层对船用钢腐蚀速率与电化学阻抗的效应方向和大小是什么？（证据 3 条，其中 fact 3 / inference 0）最强证据：s01_immersion_2021 p.1 / para 2 / §3. 结果「失重实验测得涂层使腐蚀速率降低 62%，电化学阻抗谱显示涂层试样的电荷转移电阻是裸钢的 4.8 倍。」[supports/fact]。判定：证据方向不一致（有冲突，见 §5 冲突比较），不能只取一方。",
    "evidence_ids": [
     "E1",
     "E2",
@@ -494,17 +494,17 @@
   },
   {
    "subquestion_id": "SQ2",
-   "text": "在 SO2 湿热箱 720 h 后，涂层质量损失比裸钢降低 35%（p<0.05，E5），实验室浸泡下屏蔽作用也被提到（E6）；但海洋大气 12 个月现场腐蚀速率 0.034 vs 0.038 mm/a、差异无显著（p=0.42，E4）。边界是实验室短时/特定湿热 vs 长期海洋现场，不能合并成一句“有效”。",
+   "text": "这一效应在哪些环境条件（实验室 NaCl 浸泡、SO2 湿热、海洋大气暴晒）下成立？（证据 3 条，其中 fact 2 / inference 1）最强证据：s03_field_2023 p.1 / para 1 / §热带海洋大气环境下 Zn-Al 涂层 12 个月暴露试验（合成示例文献）「摘要：在我国厦门海洋大气暴晒场进行 12 个月暴露试验，涂层试样的腐蚀速率为 0.034 mm/a，裸钢为 0.038 mm/a，二者差异无显著（p=0.42）。」[opposes/fact]。判定：证据方向不一致（有冲突，见 §5 冲突比较），不能只取一方。",
    "evidence_ids": [
     "E4",
-    "E5",
-    "E6"
+    "E6",
+    "E5"
    ],
    "strength": "conflicting"
   },
   {
    "subquestion_id": "SQ3",
-   "text": "综述指出涂层有屏障保护和牺牲阳极保护两类机制，失效主要源于孔隙、裂纹和破损处的局部腐蚀（E7）；现场 6 个月即出现点蚀与局部起泡、12 个月破损面积 18% 且与裸钢无显著差异（E8）。因此机制是“有保护但会局部失效”，长期效果不能仅靠机制推断。",
+   "text": "暴露 12 个月以上的长期效果如何，涂层失效机制是什么？（证据 2 条，其中 fact 1 / inference 1）最强证据：s04_review_2020 p.1 / para 1 / §海洋环境中 Zn-Al 防护涂层的作用机制综述（合成示例文献）「摘要：综述指出 Zn-Al 涂层提供屏障保护与牺牲阳极保护两类机制，涂层失效主要源于孔隙、裂纹与破损处的局部腐蚀。」[context/inference]。判定：给定来源中的相关语句未出现支持方向（反面/无效应表述与背景句）。",
    "evidence_ids": [
     "E7",
     "E8"
@@ -513,20 +513,24 @@
   },
   {
    "subquestion_id": "SQ4",
-   "text": "给定 5 个合成来源中没有任何施工成本或工艺经济性数据（0 命中），不能回答成本问题；需要专门的成本与施工工艺研究。",
+   "text": "无证据（检索缺口）：给定来源中没有可回链到该子问题的语句，不能回答。",
    "evidence_ids": [],
    "strength": "none"
   }
  ],
  "summary": [
-  "本示例（5 个合成来源/5 条记录）显示 Zn-Al 涂层在实验室短时浸泡和 SO2 湿热中能降低腐蚀，但厦门海洋大气 12 个月现场暴晒与裸钢无显著差异；因此“实验室有效”不能直接外推为“长期现场有效”。论文层面的机制是屏障与牺牲阳极保护，失效集中在孔隙、裂纹和破损点；施工成本在 5 个来源中没有任何数据。"
+  "5 个来源 / 5 条记录；4 个子问题；证据 8 条；冲突 2 组；缺口 3 项",
+  "SQ1：conflicting（证据 E1, E2, E3）",
+  "SQ2：conflicting（证据 E4, E6, E5）",
+  "SQ3：consistent-negative（证据 E7, E8）",
+  "SQ4：none（证据 无）"
  ],
  "artifacts": {
-  "evidence_matrix": "/app/output/evidence_matrix.csv",
-  "search_log": "/app/output/search_log.json",
-  "coverage_matrix": "/app/output/coverage_matrix.csv",
-  "report": "/app/output/report.md",
-  "result_json": "/app/output/result.json"
+  "evidence_matrix": "/app/output\\evidence_matrix.csv",
+  "search_log": "/app/output\\search_log.json",
+  "coverage_matrix": "/app/output\\coverage_matrix.csv",
+  "report": "/app/output\\report.md",
+  "result_json": "/app/output\\result.json"
  },
  "uncertainty": [
   "检索是词面匹配（拉丁词 + 中文 2–3 字切片），不是语义检索；同义表述、缩写、跨段论证可能漏检 —— 覆盖矩阵的 no-hit 只表示“这些检索词在给定来源中无命中”。",
@@ -537,7 +541,7 @@
  "change_log": [
   {
    "step": "load",
-   "what": "case.json：/input/case.json"
+   "what": "case.json：C:\\Users\\zhaozhao\\.bohrium\\desktop\\prod\\sessions\\978c53f8-8fe8-4aff-b701-12d4de3a7c03\\bohrium\\contest-p2-20261214\\work\\agent-f8fb8bda\\work\\case_synth\\case.json"
   },
   {
    "step": "sources",
@@ -554,24 +558,10 @@
   {
    "step": "write",
    "what": "写出 report.md / evidence_matrix.csv / search_log.json / coverage_matrix.csv / result.json"
-  },
-  {
-   "step": "synthesis",
-   "what": "Agent 综合稿回填：summary+4 条结论；未重跑检索/底座脚本"
   }
  ],
  "report": [
   "report.md",
-  "/app/output/report.md"
- ],
- "output_contract": {
-  "report": "markdown",
-  "evidence_matrix": "list",
-  "search_log": "list",
-  "subquestions": "list",
-  "conclusions": "list",
-  "conflicts": "list",
-  "gaps": "list",
-  "uncertainty": "list"
- }
+  "/app/output\\report.md"
+ ]
 }
